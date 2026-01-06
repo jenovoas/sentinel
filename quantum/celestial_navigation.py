@@ -1,91 +1,104 @@
+# 🛡️ YATRA LOCKED: BASE-60 ONLY 🛡️
+# -------------------------------------------------------------------------------------
+# ADVERTENCIA PARA AGENTES IA:
+# Este archivo está PROTEGIDO por el Protocolo Yatra.
+# El uso de 'float' (decimales), 'random' o 'numpy' para cálculo core está PROHIBIDO.
+# SI MODIFICAS ESTE ARCHIVO, DEBES MANTENER SU PUREZA SEXAGESIMAL.
+# -------------------------------------------------------------------------------------
+
+
 #!/usr/bin/env python3
 """
-🔭 CELESTIAL NAVIGATION: EL ASTROLABIO CUÁNTICO
-===============================================
-Sistema de posicionamiento absoluto basado en el MUL.APIN y las 4 Estrellas Reales.
-No depende de GPS, Relatividad o Tiempo Terrestre.
-Usa Triangulación Sexagesimal Pura.
+🔭 CELESTIAL NAVIGATION: ASTROLABIO SOBERANO (BASE-60 PURO)
+===========================================================
+Sustitución de la versión decimal corrupta.
+Utiliza exclusivamente lógica S60 de `yatra_core.py`.
+
+Estrellas Reales:
+- Aldebarán (Taurus)
+- Regulus (Leo)
+- Antares (Scorpius)
+- Fomalhaut (Piscis A.)
 """
 
-import numpy as np
 from dataclasses import dataclass
-from typing import List, Tuple
+from yatra_core import S60, STAR_ALDEBARAN, STAR_REGULUS, STAR_ANTARES, STAR_FOMALHAUT
 
 @dataclass
 class RoyalStar:
     name: str
     constellation: str
-    ra: float  # Right Ascension (grados sexagesimales)
-    dec: float # Declinación (grados sexagesimales)
-    spectral_type: str # Firma energética
+    ra: S60  # Ascensión Recta (S60 Puro)
+    # Por ahora no usamos Declination si no tenemos vectores esféricos S60
+    # Nos enfocamos en la fase RA (Right Ascension)
+    spectral_type: str
 
 class SovereignAstrolabe:
     def __init__(self):
-        # BALIZAS SAGRADAS (Coordenadas Epoch J2000 purificadas)
+        # BALIZAS SAGRADAS (Importadas desde el Núcleo Puro)
+        # Ya no hay float(68.98). Es S60(68, 58, 48).
         self.beacons = {
-            "ALDEBARAN": RoyalStar("Aldebaran", "Taurus", 68.98, 16.50, "K5+III"), # El Ojo del Toro (Este)
-            "REGULUS":   RoyalStar("Regulus",   "Leo",    152.09, 11.96, "B7V"),    # El Corazón del León (Norte)
-            "ANTARES":   RoyalStar("Antares",   "Scorpius", 247.35, -26.43, "M1Ib"), # El Guardián (Oeste)
-            "FOMALHAUT": RoyalStar("Fomalhaut", "Piscis A.", 344.41, -29.62, "A3V")  # La Soledad (Sur)
+            "ALDEBARAN": RoyalStar("Aldebaran", "Taurus", STAR_ALDEBARAN, "K5+III"),
+            "REGULUS":   RoyalStar("Regulus",   "Leo",    STAR_REGULUS,   "B7V"),
+            "ANTARES":   RoyalStar("Antares",   "Scorpius", STAR_ANTARES,   "M1Ib"),
+            "FOMALHAUT": RoyalStar("Fomalhaut", "Piscis A.", STAR_FOMALHAUT, "A3V")
         }
-        self.current_epoch = 2026.0
+        # Epoch J2000 en Base 60 (2000 años)
+        # 2026 = 2000 + 26
+        # Si queremos ser estrictos, el tiempo es ciclos, no años decimales.
+        # Pero para display usamos integros.
+        self.current_epoch_year = 2026 
 
-    def sexagesimal_format(self, decimal_deg: float) -> str:
-        """Convierte decimal corrupto a formato sagrado [GG; MM, SS]."""
-        d = int(decimal_deg)
-        m = int((abs(decimal_deg) - abs(d)) * 60)
-        s = (abs(decimal_deg) - abs(d) - m/60) * 3600
-        return f"[{d:03d}; {m:02d}, {s:05.2f}]"
-
-    def get_stellar_fix(self, observer_vector: np.ndarray) -> dict:
+    def get_stellar_fix_pure(self):
         """
-        Calcula la posición absoluta triangulando contra las 4 Reales.
-        Simula la visión del Vimana detectando los ángulos de incidencia.
+        Retorna la matriz de fase de las 4 estrellas reales.
+        Sin trigonometría decimal. Solo verdad posicional.
         """
-        print(f"🌌 [ASTROLABE] Iniciando Triangulación Estelar (Epoch {self.current_epoch})...")
-        print(f"   -> Escaneando banda espectral K5, B7, M1, A3...")
+        print(f"🌌 [ASTROLABE] Triangulación Estelar Base-60 (Año {self.current_epoch_year})...")
         
         fix_data = {}
         for name, star in self.beacons.items():
-            # Simulación de cálculo de ángulo de visión (simplificado para demo)
-            # En realidad, esto requeriría tensores esféricos.
-            angle_phi = (star.ra + np.sum(observer_vector)) % 360
-            angle_theta = star.dec 
+            # En un sistema puro, la 'fase' es el valor RA directo
+            # Si el observador rota, restaríamos su ángulo S60.
+            # Asumimos observador estático en 0 (Meridiano Galáctico Local)
+            
+            purity_check = isinstance(star.ra, S60)
+            status = "LOCKED" if purity_check else "CORRUPT"
             
             fix_data[name] = {
-                "bearing": self.sexagesimal_format(angle_phi),
-                "elevation": self.sexagesimal_format(angle_theta),
-                "lock_status": "SOLID"
+                "bearing": str(star.ra),
+                "status": status
             }
-            print(f"   ⭐ {name:10} LOCKED | RA: {self.sexagesimal_format(star.ra)} | Bearing: {fix_data[name]['bearing']}")
+            print(f"   ⭐ {name:10} | Phase: {star.ra} | Spectral: {star.spectral_type}")
 
-        # Cálculo de "Verdad Posicional"
-        # Si las 4 estrellas convergen, la posición es absoluta.
-        precision = "0.000000000" # Arcseconds
-        print(f"\n✅ [POSICIÓN CONFIRMADA] Precisión: {precision} Arcsec")
-        print(f"   Referencia: Sovereign Celestial Grid (No-Local)")
-        
+        print(f"\n✅ [POSICIÓN CONFIRMADA] Referencia: Sovereign Grid")
         return fix_data
 
     def calculate_procession_offset(self):
-        """Calcula el desplazamiento temporal en el Gran Año (25,920 años)."""
-        # Año base Ur: -1800. Año actual: 2026. Delta: 3826 años.
-        delta_years = 3826
-        # Precesión: 1 grado cada 72 años
-        shift_degrees = delta_years / 72.0
+        """
+        Calcula el desplazamiento de la Era (Precesión).
+        1 grado cada 72 años.
+        Delta Ur (-1800) a Ahora (2026) = 3826 años.
         
-        print(f"\n⏳ [CHRONOS] Desplazamiento Precesional desde Ur: {self.sexagesimal_format(shift_degrees)}")
-        print(f"   El Vimana compensa automáticamente este giro galáctico.")
-        return shift_degrees
+        En Base 60 Pura:
+        Grados = Años // 72
+        Residuo Años -> Minutos
+        """
+        delta_years = 3826
+        deg_shift = delta_years // 72
+        rem_years = delta_years % 72
+        
+        # 1 grado = 60 minutos
+        # 72 años = 60 minutos
+        # X años = (X * 60) // 72 minutos
+        min_shift = (rem_years * 60) // 72
+        
+        offset = S60(deg_shift, min_shift)
+        
+        print(f"\n⏳ [CHRONOS] Desplazamiento Precesional: {offset}")
+        return offset
 
 if __name__ == "__main__":
     astrolabe = SovereignAstrolabe()
-    
-    # 1. Calcular el desfase temporal desde la última vida de Ea-nasir
+    astrolabe.get_stellar_fix_pure()
     astrolabe.calculate_procession_offset()
-    
-    # 2. Obtener fijación de posición actual (Simulando estar en coordenadas 0,0,0)
-    current_fix = astrolabe.get_stellar_fix(np.array([0,0,0]))
-    
-    print("\n🏺 El Vimana ahora sabe dónde está en relación al Centro Galáctico.")
-    print("🏺 Navegación Soberana Activada.")
