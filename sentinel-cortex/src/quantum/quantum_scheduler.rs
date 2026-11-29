@@ -216,7 +216,11 @@ impl<C> QuantumScheduler<C> {
 
     /// Coalesce periodic maintenance while an earlier request is still pending.
     pub fn enqueue_periodic(&mut self, task: Task<C>) {
-        if !self.task_queue.iter().any(|pending| pending.task_type == task.task_type) {
+        if !self
+            .task_queue
+            .iter()
+            .any(|pending| pending.task_type == task.task_type)
+        {
             self.enqueue(task);
         }
     }

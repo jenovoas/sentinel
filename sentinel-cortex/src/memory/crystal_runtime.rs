@@ -432,7 +432,8 @@ impl CrystalRuntime {
         {
             let diff_amp = a.amplitude.to_raw() as i128 - b.amplitude.to_raw() as i128;
             let flow_amp = (diff_amp * 10) / 60;
-            let next_amp = crate::math::s60::saturating_i64(b.amplitude.to_raw() as i128 + flow_amp);
+            let next_amp =
+                crate::math::s60::saturating_i64(b.amplitude.to_raw() as i128 + flow_amp);
             b.amplitude = SPA::from_raw(next_amp);
 
             let pa = a.phase.to_raw() as i128;
