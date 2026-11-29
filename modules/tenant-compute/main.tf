@@ -84,6 +84,10 @@ resource "docker_container" "tenant" {
   tmpfs = {
     "/tmp" = "rw,noexec,nosuid,size=${var.tmpfs_limit_mb}m"
   }
+  env = [
+    "HOME=/workspace/data",
+    "N8N_USER_FOLDER=/workspace/data",
+  ]
   security_opts = ["no-new-privileges:true"]
 
   capabilities {

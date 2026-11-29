@@ -348,6 +348,15 @@ pub fn ensure_tenant_storage(
 
     verify_active_mount(mount_text, &image)?;
 
+    let data_dir = mount.join("data");
+    if !data_dir.exists() {
+        fs::create_dir(&data_dir).map_err(|_| "tenant data directory cannot be created")?;
+    }
+    fs::set_permissions(&data_dir, fs::Permissions::from_mode(0o750))
+        .map_err(|_| "tenant data directory mode cannot be set")?;
+    std::os::unix::fs::chown(&data_dir, Some(1000), Some(1000))
+        .map_err(|_| "tenant data directory ownership cannot be set")?;
+
     let (filesystem_bytes, _) = statvfs(&mount)?;
     let (_, host_free_bytes) = statvfs(image_root)?;
     if filesystem_bytes == 0 || filesystem_bytes > size as u64 || host_free_bytes < min_free as u64
