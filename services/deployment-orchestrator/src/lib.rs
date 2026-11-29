@@ -586,7 +586,7 @@ async fn destroy_operation(
     };
     let owner = Uuid::new_v4().to_string();
     let row = db.query_opt(
-        "UPDATE deployment_operations SET lease_owner=$3,lease_until=now()+($4 * interval '1 second'),updated_at=now() WHERE tenant_id=$1 AND operation_id=$2 AND status IN ('available','failed') AND destroyed_at IS NULL AND (lease_owner IS NULL OR lease_until < now()) RETURNING tenant_id,request_id,service_id,template,config::text",
+        "UPDATE deployment_operations SET lease_owner=$3,lease_until=now()+($4::bigint * interval '1 second'),updated_at=now() WHERE tenant_id=$1 AND operation_id=$2 AND status IN ('available','failed') AND destroyed_at IS NULL AND (lease_owner IS NULL OR lease_until < now()) RETURNING tenant_id,request_id,service_id,template,config::text",
         &[&tenant,&operation_id,&owner,&state.settings.lease_seconds],
     ).await;
     let row = match row {
@@ -1142,6 +1142,7 @@ fn terraform_envs(
         ("TF_VAR_pilot_identity_authorized".into(), "true".into()),
         ("TF_VAR_guacamole_acl_verified".into(), "true".into()),
         ("TF_VAR_remote_backend_lock_verified".into(), "true".into()),
+        ("TF_VAR_capacity_approved".into(), "true".into()),
         (
             "TF_VAR_edge_network_name".into(),
             spec.edge_network_name.clone(),
@@ -1315,7 +1316,7 @@ async fn claim(
     let template: String = row.get(3);
     let config: String = row.get(4);
     let service: String = row.get(5);
-    tx.execute("UPDATE deployment_operations SET lease_owner=$2,lease_until=now()+($3 * interval '1 second'),attempts=attempts+1,updated_at=now() WHERE operation_id=$1", &[&op,&owner,&lease_seconds]).await.map_err(|_| ())?;
+    tx.execute("UPDATE deployment_operations SET lease_owner=$2,lease_until=now()+($3::bigint * interval '1 second'),attempts=attempts+1,updated_at=now() WHERE operation_id=$1", &[&op,&owner,&lease_seconds]).await.map_err(|_| ())?;
     tx.commit().await.map_err(|_| ())?;
     Ok(Some((
         op,
@@ -1335,7 +1336,7 @@ async fn renew_lease(
             _ = &mut stop => return,
             _ = tokio::time::sleep(Duration::from_secs((seconds / 3).max(10) as u64)) => {
                 let Ok(db) = connect(&settings).await else { return; };
-                let updated = db.execute("UPDATE deployment_operations SET lease_until=now()+($3 * interval '1 second') WHERE operation_id=$1 AND lease_owner=$2", &[&op,&owner,&seconds]).await;
+                let updated = db.execute("UPDATE deployment_operations SET lease_until=now()+($3::bigint * interval '1 second') WHERE operation_id=$1 AND lease_owner=$2", &[&op,&owner,&seconds]).await;
                 if !matches!(updated, Ok(1)) { return; }
             }
         }
