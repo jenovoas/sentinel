@@ -206,3 +206,23 @@ Se recreó solo `sentinel-cortex`. La imagen `sentinel-cortex:b4cb1ac5`, ID `sha
 | CPU de qhc_agent, PID 5974, por contador de proceso | 0,00 | 0,02 |
 
 La reducción observada de CPU fue de 24,89 puntos porcentuales de un núcleo. Las ventanas tienen igual duración pero distinta antigüedad del contenedor y diferente volumen de trabajo despachado. La muestra por segundo observa cambios del portal sin contar todas las aperturas. En esta imagen, los campos históricos `dual_lane_portal_open` y `lattice_portal_open` reportan la señal del detector temporal, no un cálculo de convergencia A/B. Se midió el único demonio de la lista presente en el host durante la captura. La comparación de los demás nodos requiere sus propios contadores.
+
+### Cotejo de demonios activos en Fénix, Kingu y Marte (2026-11-29)
+
+Captura de solo lectura sincronizada (~48,5 s, lectura directa de `/proc/<pid>/stat`, `cpu.stat` del cgroup de Cortex y `/health` en Fénix):
+
+| Nodo | Ventana (s) | Proceso / Servicio | PID | CPU (% de 1 núcleo) |
+|---|---:|---|---:|---:|
+| Fénix | 48,52 | `sentinel-cortex` (cgroup) | — | 73,37 |
+| Fénix | 48,52 | `sentinel-cortex` | 9361 | 73,27 |
+| Fénix | 48,52 | `qhc_agent` (`sentinel-qhc-agent.service`) | 5964 | 0,02 |
+| Kingu | 48,51 | `sentinel-qhc-agent` | 5153 | 0,00 |
+| Kingu | 48,51 | `sentinel-hex-daemon` | 3613020 | 0,99 |
+| Marte | 48,51 | `sentinel-pai-neural` | 4893 | 0,04 |
+| Marte | 48,51 | `sentinel-qhc-agent` | 4894 | 0,00 |
+| Marte | 48,51 | `sentinel-hex-daemon` | 418883 | 1,57 |
+| Marte | 48,51 | `sentinel-security-gateway` | 418896 | 2,08 |
+
+- **Deltas `/health` en Fénix:** `dtc_ticks=+2026`, `qhc_tick=+48`, `tasks_in_portal=+0`, `tasks_critical=+1`, `tasks_failed=+0`.
+- **Alcance en `main`:** `vid_agent` y `gamma_watchdog` no tienen unidad `systemd` ni están desplegados en Fénix, Kingu o Marte (sus unidades OpenRC de Alpine/Fan fueron retiradas de `main` en `68b5a4da`). Las verificaciones históricas de 7 daemons y pruebas bajo carga CPU en Fénix están registradas en `docs/02_ciencia_y_quantum/REPORTE_VERIFICACION_COMPLETA_7_DAEMONS.md`, `docs/02_ciencia_y_quantum/REPORTE_MONITOREO_CONSOLIDADO_7_SERVICIOS.md` y `personalvault/Pendientes.md` (P1.2); no repetir en bucle.
+- **Observaciones en solo lectura:** `sentinel-hex-daemon.service` en Kingu y Marte mantiene `CORTEX_METRICS_URL=http://10.10.0.1:8001/metrics` (la IP WireGuard de Fénix es `10.88.0.1`) y `sentinel-security-gateway` en Marte registró reintentos fallidos hacia `http://10.88.0.1:8000/api/v1/cortex/events` el `2026-11-27`.
