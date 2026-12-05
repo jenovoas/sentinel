@@ -2,7 +2,14 @@
 
 **Fecha**: 21 de Diciembre de 2025, 12:05 PM  
 **Fuente**: Análisis de Perplexity sobre Human-in-the-Loop  
-**Estado**: PENDIENTE DE VALIDACIÓN HUMANA
+**Estado**: ARCHIVO HISTÓRICO — propuesta HITL no validada como implementación ni patente
+
+> **Estado cotejado 2026-12-05:** este documento, originado en un análisis de Perplexity,
+> describe Guardian Gamma como operador humano/HITL y plantea preguntas de producto,
+> investigación y patente. No acredita un componente ejecutable, una medición de
+> "latencia cognitiva ~0" ni validación por especialistas. La auditoría histórica en
+> `docs/archive/legacy/_AUDIT_PENDIENTES.md` clasifica el plan de patente como fuera de
+> alcance. Se conserva como registro de la propuesta; no debe usarse como estado operativo.
 
 ---
 
@@ -248,7 +255,7 @@ Guardian Gamma (HUMANO)       → Validación + Intuición
 
 **Fecha de creación**: 21 de Diciembre de 2025, 12:05 PM  
 **Última actualización**: 21 de Diciembre de 2025, 12:05 PM  
-**Estado**: PENDIENTE DE VALIDACIÓN
+**Estado**: ARCHIVADO — sin validación humana, técnica o de patente registrada.
 
 ---
 

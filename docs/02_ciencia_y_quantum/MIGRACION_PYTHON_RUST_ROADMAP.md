@@ -56,12 +56,14 @@
    - Bench: coherencia 0..1 vs umbral portal (90%).
 
 ### NIVEL 2 — Memoria y resonancia (mapear a lo ya en Rust)
-4. **`quantum_lattice.py`** (`VimanaLattice`) → comparar con `ResonantMatrix` (ya Rust)
-   - ¿Es lo mismo que `ResonantMatrix` o aporta topología distinta? LEER antes de migrar.
+4. ~~**`quantum_lattice.py`** (`VimanaLattice`) → comparar con `ResonantMatrix` (ya Rust)~~ ✅ RESUELTO 2026-12-05
+   - La versión Python crea solo centro + 6 vecinos; la generación de anillos y `simulate_step()` tienen `pass`. No es una implementación equivalente ni aporta topología ejecutable que portar. `ResonantMatrix` Rust sí evoluciona una malla indexada de seis vecinos. Se conserva el demo Python como museo; no migrar ni borrar.
 5. **`liquid_lattice_storage.py`** (`LiquidLatticeStorage`) → vs `LiquidLattice` (ya Rust, 3×3)
    - Posible duplicación. Unificar o documentar diferencia.
-6. **`crystal_memory.py`** (`CrystalMemoryCore`) → vs `ResonantMatrix` + snapshot gzip.
-7. **`liquid_memory_adapter.py`** (`LiquidMemory`, `get_memory_service`) → capa de servicio.
+6. ~~**`crystal_memory.py`** (`CrystalMemoryCore`) → vs `ResonantMatrix` + snapshot gzip~~ ✅ RESUELTO 2026-12-05
+   - Es un wrapper: el constructor PyO3 convierte anillos a `3r(r+1)+1`; contexto, inyección y persistencia gzip (`save_crystal`/`load_crystal`) ya están en `resonant_matrix.rs`. No hay núcleo adicional que migrar; conservar el wrapper histórico.
+7. ~~**`liquid_memory_adapter.py`** (`LiquidMemory`, `get_memory_service`) → capa de servicio~~ ✅ RESUELTO 2026-12-05
+   - `me-60os-core/src/liquid_memory.rs` implementa KV, SHM POSIX, recuperación con hash y canal dual. Se añadieron `with_size_scale()` y `get_memory_service()` con escalas 5/15/50 anillos y pruebas de capacidad. El adaptador Python se conserva intacto.
 
 ### NIVEL 3 — Dual-lane y optimización (recuperar del purge)
 8. **`data_lanes.py`** (`DualLaneRouter`) — BORRADO en purge `aed3b377`.
