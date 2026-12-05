@@ -3,12 +3,13 @@
  *
  * Funciones (Fase 2a, MVP):
  *   1. Poblar known_peer_prog_ids con los prog_id de los Guardians peer
- *      (reading pins en /sys/fs/bpf/<name>).
- *   2. inotify sobre /sys/fs/bpf/ — detecta IN_DELETE de pins peer
+ *      (leyendo pines en $GUARDIAN_BPF_DIR/<name>, default /sys/fs/bpf/guardian_alpha).
+ *   2. inotify sobre $GUARDIAN_BPF_DIR — detecta IN_DELETE de pins peer
  *      y emite EVENT_GAMMA_PEER_MISSING a stdout (NDJSON).
  *   3. Escribir heartbeat a gamma_heartbeat[0] cada BIO_PULSE (17s) para
  *      que el hardware watchdog detecte si Gamma userspace cae.
  *
+ * Compilar: make -C ebpf gamma_watchdog
  * Uso: sudo ./gamma_watchdog &
  *      (lanzado automáticamente por load.sh)
  *
@@ -31,14 +32,40 @@
 #include <unistd.h>
 #include "cortex_events.h"
 
-#define BPF_DIR_DEFAULT  "/sys/fs/bpf/guardian_alpha"
-static const char *bpf_dir(void) {
+#define BPF_DIR_DEFAULT    "/sys/fs/bpf/guardian_alpha"
+#define PEERS_PIN_NAME     "known_peer_prog_ids"
+#define HEARTBEAT_PIN_NAME "gamma_heartbeat"
+#define INOTIFY_BUF_SZ     (16 * (sizeof(struct inotify_event) + NAME_MAX + 1))
+
+static const char *bpf_dir(void)
+{
     const char *env = getenv("GUARDIAN_BPF_DIR");
     return (env && env[0]) ? env : BPF_DIR_DEFAULT;
 }
-#define PEERS_PIN        BPF_DIR_DEFAULT "/known_peer_prog_ids"
-#define HEARTBEAT_PIN    BPF_DIR_DEFAULT "/gamma_heartbeat"
-#define INOTIFY_BUF_SZ   (16 * (sizeof(struct inotify_event) + NAME_MAX + 1))
+
+static int join_bpf_path(char *buf, size_t buf_sz, const char *dir, const char *name)
+{
+    size_t dir_len = strlen(dir);
+    while (dir_len > 1 && dir[dir_len - 1] == '/') {
+        dir_len--;
+    }
+    if (dir_len >= buf_sz) {
+        errno = ENAMETOOLONG;
+        return -1;
+    }
+
+    int n;
+    if (dir_len == 1 && dir[0] == '/') {
+        n = snprintf(buf, buf_sz, "/%s", name);
+    } else {
+        n = snprintf(buf, buf_sz, "%.*s/%s", (int)dir_len, dir, name);
+    }
+    if (n < 0 || (size_t)n >= buf_sz) {
+        errno = ENAMETOOLONG;
+        return -1;
+    }
+    return 0;
+}
 
 struct peer {
     const char *pin_name;
@@ -70,10 +97,14 @@ static void emit_ndjson(__u32 event_type, __u8 code, __u8 severity, const char *
 }
 
 /* Lee el prog_id asociado a un pin LSM y lo registra en known_peer_prog_ids. */
-static int register_peer(int peers_fd, const char *pin_name, __u8 code)
+static int register_peer(int peers_fd, const char *dir, const char *pin_name, __u8 code)
 {
-    char path[512];
-    snprintf(path, sizeof(path), "%s/%s", bpf_dir(), pin_name);
+    char path[PATH_MAX];
+    if (join_bpf_path(path, sizeof(path), dir, pin_name) < 0) {
+        fprintf(stderr, "gamma_watchdog: ruta demasiado larga para %s: %s\n",
+                pin_name, strerror(errno));
+        return -1;
+    }
 
     int prog_fd = bpf_obj_get(path);
     if (prog_fd < 0) {
@@ -114,49 +145,102 @@ int main(void)
     signal(SIGTERM, on_sig);
     signal(SIGINT,  on_sig);
 
-    /* 1. Abrir mapas pineados */
-    int peers_fd = bpf_obj_get(PEERS_PIN);
-    if (peers_fd < 0) {
-        fprintf(stderr, "gamma_watchdog: abrir %s: %s\n", PEERS_PIN, strerror(errno));
+    const char *dir = bpf_dir();
+    char peers_pin[PATH_MAX];
+    char heartbeat_pin[PATH_MAX];
+    if (join_bpf_path(peers_pin, sizeof(peers_pin), dir, PEERS_PIN_NAME) < 0) {
+        fprintf(stderr, "gamma_watchdog: ruta inválida para %s: %s\n",
+                PEERS_PIN_NAME, strerror(errno));
         return 1;
     }
-    int hb_fd = bpf_obj_get(HEARTBEAT_PIN);
+    if (join_bpf_path(heartbeat_pin, sizeof(heartbeat_pin), dir, HEARTBEAT_PIN_NAME) < 0) {
+        fprintf(stderr, "gamma_watchdog: ruta inválida para %s: %s\n",
+                HEARTBEAT_PIN_NAME, strerror(errno));
+        return 1;
+    }
+
+    /* 1. Abrir mapas pineados */
+    int peers_fd = bpf_obj_get(peers_pin);
+    if (peers_fd < 0) {
+        fprintf(stderr, "gamma_watchdog: abrir %s: %s\n", peers_pin, strerror(errno));
+        return 1;
+    }
+    int hb_fd = bpf_obj_get(heartbeat_pin);
     if (hb_fd < 0) {
-        fprintf(stderr, "gamma_watchdog: abrir %s: %s\n", HEARTBEAT_PIN, strerror(errno));
+        fprintf(stderr, "gamma_watchdog: abrir %s: %s\n", heartbeat_pin, strerror(errno));
+        close(peers_fd);
         return 1;
     }
 
     /* 2. Poblar known_peer_prog_ids */
     int registered = 0;
     for (size_t i = 0; i < NPEERS; i++)
-        if (register_peer(peers_fd, PEERS[i].pin_name, PEERS[i].code) > 0)
+        if (register_peer(peers_fd, dir, PEERS[i].pin_name, PEERS[i].code) > 0)
             registered++;
     fprintf(stderr, "gamma_watchdog: %d/%zu peers registrados\n", registered, NPEERS);
 
     /* 3. inotify sobre el dir de pines Guardian (solo IN_DELETE) */
     int ino_fd = inotify_init1(IN_CLOEXEC | IN_NONBLOCK);
-    if (ino_fd < 0) { perror("inotify_init1"); return 1; }
-    if (inotify_add_watch(ino_fd, bpf_dir(), IN_DELETE | IN_MOVED_FROM) < 0) {
+    if (ino_fd < 0) {
+        perror("inotify_init1");
+        close(peers_fd);
+        close(hb_fd);
+        return 1;
+    }
+    if (inotify_add_watch(ino_fd, dir, IN_DELETE | IN_MOVED_FROM) < 0) {
         perror("inotify_add_watch");
+        close(ino_fd);
+        close(peers_fd);
+        close(hb_fd);
         return 1;
     }
 
     /* 4. Timer heartbeat cada BIO_PULSE (17s) */
     int tfd = timerfd_create(CLOCK_MONOTONIC, TFD_CLOEXEC | TFD_NONBLOCK);
+    if (tfd < 0) {
+        perror("timerfd_create");
+        close(ino_fd);
+        close(peers_fd);
+        close(hb_fd);
+        return 1;
+    }
     struct itimerspec its = {
         .it_interval = { .tv_sec = 17, .tv_nsec = 0 },
         .it_value    = { .tv_sec = 1,  .tv_nsec = 0 },  /* primer tick en 1s */
     };
-    timerfd_settime(tfd, 0, &its, NULL);
+    if (timerfd_settime(tfd, 0, &its, NULL) < 0) {
+        perror("timerfd_settime");
+        close(tfd);
+        close(ino_fd);
+        close(peers_fd);
+        close(hb_fd);
+        return 1;
+    }
 
     /* 5. epoll */
     int ep = epoll_create1(EPOLL_CLOEXEC);
+    if (ep < 0) {
+        perror("epoll_create1");
+        close(tfd);
+        close(ino_fd);
+        close(peers_fd);
+        close(hb_fd);
+        return 1;
+    }
     struct epoll_event evi = { .events = EPOLLIN, .data.fd = ino_fd };
     struct epoll_event evt = { .events = EPOLLIN, .data.fd = tfd };
-    epoll_ctl(ep, EPOLL_CTL_ADD, ino_fd, &evi);
-    epoll_ctl(ep, EPOLL_CTL_ADD, tfd, &evt);
+    if (epoll_ctl(ep, EPOLL_CTL_ADD, ino_fd, &evi) < 0 ||
+        epoll_ctl(ep, EPOLL_CTL_ADD, tfd, &evt) < 0) {
+        perror("epoll_ctl");
+        close(ep);
+        close(tfd);
+        close(ino_fd);
+        close(peers_fd);
+        close(hb_fd);
+        return 1;
+    }
 
-    fprintf(stderr, "gamma_watchdog: activo. Pulso=%ds, vigilando %s\n", 17, bpf_dir());
+    fprintf(stderr, "gamma_watchdog: activo. Pulso=%ds, vigilando %s\n", 17, dir);
 
     /* 6. Loop principal */
     char ibuf[INOTIFY_BUF_SZ] __attribute__((aligned(8)));

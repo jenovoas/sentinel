@@ -4,6 +4,10 @@
 [advisories]
 # Fail on advisories with severity >= medium
 yanked = "deny"
+ignore = [
+    # chrono is unmaintained (no fixed release); migration to jiff/time tracked separately.
+    { id = "RUSTSEC-2026-0543", reason = "chrono 0.4 is used directly across me-60os-core, sentinel-cortex, and neural-guard; migration to jiff/time is tracked separately" },
+]
 
 [licenses]
 # Allow common permissive licenses

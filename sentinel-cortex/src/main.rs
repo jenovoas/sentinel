@@ -2011,12 +2011,14 @@ mod tests {
         let before = runtime.status().lane_a_energy_raw;
         let amplitude = me60os_core::spa::SPA::from_raw(12_960_000);
         for pid in 0..EVENTS {
-            assert!(tx.try_send(Ring0Input {
-                index: pid as usize,
-                amplitude,
-                pid,
-                timestamp_ns: u64::from(pid),
-            }).is_ok());
+            assert!(tx
+                .try_send(Ring0Input {
+                    index: pid as usize,
+                    amplitude,
+                    pid,
+                    timestamp_ns: u64::from(pid),
+                })
+                .is_ok());
         }
 
         let due = std::time::Instant::now();

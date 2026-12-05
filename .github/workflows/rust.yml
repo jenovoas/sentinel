@@ -38,7 +38,8 @@ jobs:
         run: cargo install cargo-audit --locked
 
       - name: Audit
-        run: cargo audit --deny warnings
+        # RUSTSEC-2026-0543: chrono is unmaintained (no patched release); migration to jiff/time tracked separately.
+        run: cargo audit --deny warnings --ignore RUSTSEC-2026-0543
 
       - name: Install cargo-deny
         run: cargo install cargo-deny --locked
