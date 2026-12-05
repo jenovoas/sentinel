@@ -5,6 +5,7 @@ target/
 *.a
 *.skel.h
 ebpf/vmlinux.h
+ebpf/gamma_watchdog
 
 # Ignorar archivos de Node / Frontend / Python
 node_modules/

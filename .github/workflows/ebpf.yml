@@ -22,5 +22,8 @@ jobs:
       - name: Build Guardian Alpha LSM
         run: make -C ebpf guardian_alpha_lsm.o
 
+      - name: Build Gamma Watchdog
+        run: make -C ebpf gamma_watchdog
+
       # Runtime LSM loading mutates privileged kernel state. Verify it on a
       # dedicated target host after loading, not on a generic CI runner.

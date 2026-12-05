@@ -19,7 +19,7 @@ pub fn enforce_workspace(crate_manifest_dir: &Path) {
             manifest_path.display()
         )
     });
-    let manifest: toml::Value = manifest_text.parse().unwrap_or_else(|error| {
+    let manifest: toml::Table = manifest_text.parse().unwrap_or_else(|error| {
         panic!(
             "YATRA: no se pudo analizar {}: {error}",
             manifest_path.display()
