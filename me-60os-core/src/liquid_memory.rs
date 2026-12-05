@@ -388,6 +388,15 @@ impl LiquidMemory {
         }
     }
 
+    /// Construye el servicio con la misma escala de anillos del adaptador
+    /// heredado: 5 para escala <= 1, 15 para escala 2..=9 y 50 para escala >= 10.
+    /// Cada anillo hexagonal agrega `6r` nodos: `N = 3r(r + 1) + 1`.
+    pub fn with_size_scale(size_scale: usize) -> Self {
+        let rings = rings_for_size_scale(size_scale);
+        let slots = 3 * rings * (rings + 1) + 1;
+        Self::new(slots)
+    }
+
     /// Nombre SHM determinista para una clave (mismo esquema que legacy).
     fn shm_name_for(key: &str) -> String {
         let h = blake3::hash(key.as_bytes());
@@ -511,6 +520,21 @@ impl LiquidMemory {
     }
 }
 
+/// Factoría equivalente a `get_memory_service()` del adaptador Python.
+pub fn get_memory_service() -> LiquidMemory {
+    LiquidMemory::with_size_scale(1)
+}
+
+fn rings_for_size_scale(size_scale: usize) -> usize {
+    if size_scale <= 1 {
+        5
+    } else if size_scale >= 10 {
+        50
+    } else {
+        15
+    }
+}
+
 impl Drop for LiquidMemory {
     fn drop(&mut self) {
         // Deslinkear los segmentos SHM que este servicio creó.
@@ -528,6 +552,26 @@ impl Drop for LiquidMemory {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn test_size_scale_matches_legacy_ring_selection() {
+        for (scale, expected_nodes) in [
+            (0, 91_usize),
+            (1, 91),
+            (2, 721),
+            (9, 721),
+            (10, 7_651),
+        ] {
+            let mem = LiquidMemory::with_size_scale(scale);
+            assert_eq!(mem.lattice.buffer.lattice.len(), expected_nodes);
+        }
+    }
+
+    #[test]
+    fn test_default_memory_service_uses_default_scale() {
+        let mem = get_memory_service();
+        assert_eq!(mem.lattice.buffer.lattice.len(), 91);
+    }
 
     #[test]
     fn test_store_retrieve_roundtrip() {

@@ -1848,6 +1848,19 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(metrics.status(), StatusCode::OK);
+        let content_type = metrics
+            .headers()
+            .get(axum::http::header::CONTENT_TYPE)
+            .and_then(|value| value.to_str().ok())
+            .unwrap_or_default();
+        assert!(content_type.starts_with("text/plain"), "{content_type}");
+        let body = axum::body::to_bytes(metrics.into_body(), 1_000_000)
+            .await
+            .unwrap();
+        let body = std::str::from_utf8(&body).unwrap();
+        assert!(body.contains("# HELP sentinel_lattice_total_energy"));
+        assert!(body.contains("# TYPE sentinel_lattice_total_energy gauge"));
+        assert!(body.contains("sentinel_client_service_up{service=\"cortex\"} 1"));
     }
 
     #[tokio::test]
