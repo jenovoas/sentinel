@@ -1,13 +1,15 @@
 {
   "$schema": "https://opencode.ai/config.json",
-  // MCP code-review-graph (grafo del repositorio para Sentinel).
-  // El repo se resuelve con `git rev-parse --show-toplevel`, no con ruta
-  // absoluta: la laptop usa /home/jnovoas/Proyectos y fenix /home/jnovoas/proyectos.
+  // MCP graphify (grafo del repositorio). El binario lo instala
+  // `uv tool install --python 3.12 'graphifyy[mcp]==0.9.97'` en ~/.local/bin.
+  // Se usa ruta absoluta porque el spawn de MCP no resuelve ~/.local/bin por PATH.
+  // El grafo por defecto es ./graphify-out/graph.json del proyecto; si no existe,
+  // las herramientas aceptan el parámetro project_path.
   "mcp": {
     "graphify": {
       "type": "local",
       "command": [
-        "graphify-mcp"
+        "/home/jnovoas/.local/bin/graphify-mcp"
       ]
     }
   }
