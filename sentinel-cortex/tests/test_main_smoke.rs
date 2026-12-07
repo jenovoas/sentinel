@@ -12,11 +12,17 @@ fn main_starts_serves_health_and_shuts_down() {
 
     let mut child = Command::new(env!("CARGO_BIN_EXE_sentinel-cortex"))
         .env("SENTINEL_PORT", port.to_string())
-        .env("SENTINEL_JWT_SECRET", "test-only-secret-with-at-least-32-bytes")
+        .env(
+            "SENTINEL_JWT_SECRET",
+            "test-only-secret-with-at-least-32-bytes",
+        )
         .env("SENTINEL_JWT_ISSUER", "sentinel-cortex-test")
         .env("SENTINEL_JWT_AUDIENCE", "sentinel-cortex-test")
         .env("SENTINEL_WS_ALLOWED_ORIGINS", "http://localhost")
-        .env("EBPF_MONITOR_PATH", "/tmp/sentinel-test-ringbuf-does-not-exist")
+        .env(
+            "EBPF_MONITOR_PATH",
+            "/tmp/sentinel-test-ringbuf-does-not-exist",
+        )
         .env("REDIS_URL", "redis://127.0.0.1:1")
         .env("SENTINEL_CRYSTAL_RUNTIME", "0")
         .stdout(Stdio::null())
