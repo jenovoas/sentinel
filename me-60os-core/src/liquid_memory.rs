@@ -555,13 +555,7 @@ mod tests {
 
     #[test]
     fn test_size_scale_matches_legacy_ring_selection() {
-        for (scale, expected_nodes) in [
-            (0, 91_usize),
-            (1, 91),
-            (2, 721),
-            (9, 721),
-            (10, 7_651),
-        ] {
+        for (scale, expected_nodes) in [(0, 91_usize), (1, 91), (2, 721), (9, 721), (10, 7_651)] {
             let mem = LiquidMemory::with_size_scale(scale);
             assert_eq!(mem.lattice.buffer.lattice.len(), expected_nodes);
         }
