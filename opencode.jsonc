@@ -6,11 +6,14 @@
   // El grafo por defecto es ./graphify-out/graph.json del proyecto; si no existe,
   // las herramientas aceptan el parámetro project_path.
   "mcp": {
-    "graphify": {
-      "type": "local",
-      "command": [
-        "/home/jnovoas/.local/bin/graphify-mcp"
-      ]
+    "servers": {
+      "graphify": {
+        "type": "local",
+        "protocol": "legacy",
+        "command": [
+          "/home/jnovoas/.local/bin/graphify-mcp"
+        ]
+      }
     }
   }
 }
