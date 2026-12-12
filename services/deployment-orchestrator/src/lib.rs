@@ -1481,13 +1481,16 @@ mod tests {
     }
     #[test]
     fn state_encryption_is_authenticated_to_the_operation_key() {
+        let mut state_key = [0_u8; 32];
+        state_key[..16].copy_from_slice(Uuid::new_v4().as_bytes());
+        state_key[16..].copy_from_slice(Uuid::new_v4().as_bytes());
         let settings = Settings {
             database_url: String::new(),
             database_ca_cert: None,
             service_token: String::new(),
             state_username: String::new(),
             state_password: String::new(),
-            state_key: [7; 32],
+            state_key,
             bind: "127.0.0.1:0".parse().unwrap(),
             lease_seconds: 120,
             terraform_data_root: PathBuf::from("/unused"),

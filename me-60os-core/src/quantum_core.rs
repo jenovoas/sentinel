@@ -452,9 +452,9 @@ impl LiquidLattice {
         let mut rec_b = Vec::new();
         let sector_width = SPA::from_int(45) / SPA::from_int(32);
         let half_width = sector_width / SPA::from_int(2);
-        for i in 0..self.buffer.size {
+        for node in self.buffer.lattice.iter().take(self.buffer.size) {
             if rec_a.len() < count_a {
-                let amp = self.buffer.lattice[i].amplitude;
+                let amp = node.amplitude;
                 let bytes = amp.to_raw().to_be_bytes();
                 let remaining = count_a - rec_a.len();
                 if remaining >= 8 {
@@ -464,7 +464,7 @@ impl LiquidLattice {
                 }
             }
             if rec_b.len() < count_b {
-                let phase = self.buffer.lattice[i].phase;
+                let phase = node.phase;
                 let sector_idx = ((phase + half_width) / sector_width).to_raw() / SPA::SCALE_0;
                 let byte_val =
                     u8::try_from(sector_idx.clamp(0, 255)).expect("sector limitado a u8");

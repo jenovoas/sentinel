@@ -95,9 +95,9 @@ impl LiquidLattice {
     /// Retención total en S60 puro (suma de amplitudes). Para asserts sin float.
     pub fn total_amplitude(&self) -> S60 {
         let mut total_amp = S60::zero();
-        for r in 0..3 {
-            for c in 0..3 {
-                total_amp = total_amp + self.grid[r][c].amplitude;
+        for row in &self.grid {
+            for cell in row {
+                total_amp = total_amp + cell.amplitude;
             }
         }
         total_amp
