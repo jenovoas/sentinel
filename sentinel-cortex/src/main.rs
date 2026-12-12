@@ -1674,7 +1674,8 @@ mod tests {
         jsonwebtoken::encode(
             &jsonwebtoken::Header::new(jsonwebtoken::Algorithm::HS256),
             &claims,
-            &jsonwebtoken::EncodingKey::from_secret(TEST_JWT_SECRET),
+            &jsonwebtoken::EncodingKey::from_secret(TEST_JWT_SECRET)
+                .expect("test JWT secret must produce an encoding key"),
         )
         .unwrap()
     }

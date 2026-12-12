@@ -95,9 +95,9 @@ impl LiquidLattice {
     /// Para coherencia real con fase, leer ResonantMatrix::get_phases().
     fn coherence(&self) -> SPA {
         let mut total = SPA::zero();
-        for r in 0..3 {
-            for c in 0..3 {
-                total = total + self.grid[r][c].amplitude;
+        for row in &self.grid {
+            for cell in row {
+                total = total + cell.amplitude;
             }
         }
         // Promedio absoluto (proxy de coherencia espacial)
