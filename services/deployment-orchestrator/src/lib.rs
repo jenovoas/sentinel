@@ -1481,9 +1481,7 @@ mod tests {
     }
     #[test]
     fn state_encryption_is_authenticated_to_the_operation_key() {
-        let mut state_key = [0_u8; 32];
-        state_key[..16].copy_from_slice(Uuid::new_v4().as_bytes());
-        state_key[16..].copy_from_slice(Uuid::new_v4().as_bytes());
+        let state_key: [u8; 32] = rand::RngExt::random(&mut rand::rng());
         let settings = Settings {
             database_url: String::new(),
             database_ca_cert: None,

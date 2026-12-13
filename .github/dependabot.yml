@@ -38,6 +38,9 @@ updates:
     ignore:
       - dependency-name: "*"
         update-types: ["version-update:semver-patch", "version-update:semver-minor"]
+      # Celery 5.7.0 pins python-dateutil==2.9.0.post0.
+      - dependency-name: "python-dateutil"
+        update-types: ["version-update:semver-major"]
 
   - package-ecosystem: "cargo"
     directory: "/"

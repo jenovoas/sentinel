@@ -4,16 +4,23 @@
 
 - La ejecución actual de Rust CI en `main` (run `48068386874`, commit `63133a08`) terminó correctamente.
 - El fallo más reciente estaba en el PR de Dependabot [#156](https://github.com/jenovoas/sentinel/pull/156), run `47937694987`: `cargo build --all --release` no compilaba `sentinel-cortex/src/auth.rs` al actualizar `jsonwebtoken` de 11.1 a 12.0. `DecodingKey::from_secret` ahora devuelve `Result`.
-- CodeQL mantenía abierta la alerta [#11](https://github.com/jenovoas/sentinel/security/code-scanning/11), por una clave AES constante (`[7; 32]`) usada únicamente en un test de `deployment-orchestrator`.
+- Tras el primer push, Rust CI run `49016887992` pasó build, tests, Clippy y formato, pero falló `cargo audit`: `serde`, `serde_core` y `serde_derive` 1.0.229 estaban yanked.
+- CodeQL detectó de nuevo una clave constante inicializada con `[0; 32]` en el test de cifrado, aunque luego se sobrescribía; ahora el test obtiene directamente 32 bytes aleatorios.
+- Dependabot PR [#157](https://github.com/jenovoas/sentinel/pull/157) ya pasa todos sus checks e incluye serde 1.0.230.
+- Dependabot PR [#154](https://github.com/jenovoas/sentinel/pull/154) fallaba al resolver `celery==5.7.0` con `python-dateutil==4.0.0`; Celery exige `2.9.0.post0`. Se corrigió el pin en la rama del PR y se configuró ignorar solo el major de `python-dateutil` hasta que Celery permita el cambio.
 - La consulta autenticada de alertas Dependabot no devolvió alertas abiertas.
 
 ## Cambios locales
 
 - Se subió la dependencia `jsonwebtoken` de `sentinel-cortex` a 12.0 y se propaga el error de `DecodingKey::from_secret` como `String` desde la construcción de `AuthConfig`.
 - Los helpers de test que crean `EncodingKey` ahora manejan el `Result` de la API 12.0.
-- El test de cifrado ahora genera su clave de 32 bytes con dos UUID aleatorios, sin introducir valores criptográficos fijos.
+- El test de cifrado usa 32 bytes generados por `rand`, sin inicializador criptográfico constante.
+- Se actualizaron `serde`, `serde_core` y `serde_derive` de 1.0.229 a 1.0.230 en el lockfile.
+- `.github/dependabot.yml` excluye las actualizaciones major de `python-dateutil` por la restricción exacta de Celery.
 - Se modernizaron dos recorridos indexados que disparaban `clippy::needless_range_loop` y un retorno booleano que disparaba `clippy::needless_bool`; los recorridos conservan el orden de celdas.
-- Preparación local solamente: sin push, despliegue ni cambio de estado manual de las alertas. La comprobación remota del PR y la re-ejecución de CodeQL quedan pendientes de publicar los cambios.
+- Commit `425471e90e1eefa59d0f9e70f8ec51e55634183b` publicado en `main`; sin despliegue ni cambio manual del estado de las alertas.
+- La rama del PR #154 se actualizó con un pin compatible; la ejecución de backend verification queda pendiente.
+- El nuevo cambio de Rust y configuración se validó localmente y queda pendiente publicar para re-ejecutar Rust CI y CodeQL.
 
 ## Validación local
 
@@ -24,3 +31,4 @@
 - `cargo test -p deployment-orchestrator --lib`: 12 pruebas correctas.
 - `cargo clippy --all -- -D warnings`: correcto; Cargo reporta además avisos de manifiesto/dependencias no usadas que no bloquean esta invocación.
 - `cargo fmt --all -- --check` y `git diff --check`: correctos.
+- `cargo audit`: no disponible localmente; la ejecución remota se volverá a confirmar tras subir serde 1.0.230.
