@@ -22,7 +22,9 @@
 - La rama del PR #154 se actualizó con un pin compatible. Su primer check Rust falló porque el PR todavía usaba `Cargo.lock` basado en `425471e` y `serde 1.0.229`; al actualizar la rama ya apunta a `c5e1302`.
 - La validación del PR #154 identificó además que Dependabot rechazaba una regla `ignore` con `directories`, propiedad no admitida por el esquema. Se retiró ese bloque inválido y se validó la sintaxis YAML localmente; el push dispara nueva validación de GitHub.
 - Rust CI run `49046582382` en `c5e13021` terminó correctamente: build, tests, Clippy, formato, `cargo audit` y `cargo deny` pasaron. CodeQL run `49046582413` también terminó correctamente; las alertas 11 y 12 figuran `fixed` y no quedan alertas abiertas.
-- Los checks de PR #158 (actualización agrupada de Rust) también pasan; PR #154 vuelve a ejecutar sus checks tras actualizar la rama.
+- PR #154 se actualizó y sus checks volvieron a pasar antes de que Dependabot lo cerrara como obsoleto (`dependencies are no longer updatable`).
+- PRs nuevos #159 (`syn` 3) y #160 (`react-chartjs-2` 6) quedaron abiertos como actualizaciones normales; Rust CI, CodeQL, eBPF y frontend pasan en ambos. No se fusionaron.
+- Rust CI en `main` para `7ca2d91f` terminó correctamente. La consulta final de GitHub muestra cero alertas de seguridad abiertas de Dependabot y cero alertas CodeQL abiertas.
 
 ## Validación local
 
@@ -33,4 +35,4 @@
 - `cargo test -p deployment-orchestrator --lib`: 12 pruebas correctas.
 - `cargo clippy --all -- -D warnings`: correcto; Cargo reporta además avisos de manifiesto/dependencias no usadas que no bloquean esta invocación.
 - `cargo fmt --all -- --check` y `git diff --check`: correctos.
-- `cargo audit`: no disponible localmente; la ejecución remota se volverá a confirmar tras subir serde 1.0.230.
+- `cargo audit`: no disponible localmente; pasó en GitHub Actions con serde 1.0.230, tanto en `main` como en el PR #154.
