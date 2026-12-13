@@ -54,18 +54,3 @@ updates:
     ignore:
       - dependency-name: "*"
         update-types: ["version-update:semver-patch", "version-update:semver-minor"]
-      - dependency-name: "*"
-        directories:
-          - "/docs/research"
-          - "/internal/exploratory"
-          - "/experiments"
-          - "/backups_traefik"
-          - "/temporal"
-          - "/history"
-          - "/gui/src-tauri"
-          - "/src/core"
-          - "/src/sentinel-cortex"
-          - "/src/sentinel-wasm"
-          - "/tools/sctl-rs"
-          - "/tools/sip-rs"
-          - "/docs/02_ciencia_y_quantum/research"
