@@ -52,7 +52,7 @@ impl AuthConfig {
             return Err("La clave, issuer y audience JWT son obligatorios".into());
         }
         Ok(Self {
-            key: DecodingKey::from_secret(secret),
+            key: DecodingKey::from_secret(secret).map_err(|error| error.to_string())?,
             issuer,
             audience,
             ws_allowed_origins,
@@ -239,7 +239,8 @@ mod tests {
         jsonwebtoken::encode(
             &jsonwebtoken::Header::new(Algorithm::HS256),
             &claims,
-            &jsonwebtoken::EncodingKey::from_secret(SECRET),
+            &jsonwebtoken::EncodingKey::from_secret(SECRET)
+                .expect("test JWT secret must produce an encoding key"),
         )
         .unwrap()
     }

@@ -1481,13 +1481,14 @@ mod tests {
     }
     #[test]
     fn state_encryption_is_authenticated_to_the_operation_key() {
+        let state_key: [u8; 32] = rand::RngExt::random(&mut rand::rng());
         let settings = Settings {
             database_url: String::new(),
             database_ca_cert: None,
             service_token: String::new(),
             state_username: String::new(),
             state_password: String::new(),
-            state_key: [7; 32],
+            state_key,
             bind: "127.0.0.1:0".parse().unwrap(),
             lease_seconds: 120,
             terraform_data_root: PathBuf::from("/unused"),

@@ -55,11 +55,7 @@ impl SemanticFirewall {
 
     /// Checks if content passes the semantic filter
     pub fn verify(&self, text: &str) -> bool {
-        // Block if matches blacklist
-        if self.blocked_patterns.is_match(text) {
-            return false;
-        }
-        true
+        !self.blocked_patterns.is_match(text)
     }
 }
 
