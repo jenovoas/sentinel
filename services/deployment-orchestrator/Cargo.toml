@@ -25,3 +25,6 @@ uuid = { version = "1.7", features = ["v4"] }
 proc-macro2 = { version = "1", features = ["span-locations"] }
 syn = { version = "2", features = ["full", "visit"] }
 toml = "0.8"
+
+[dev-dependencies]
+rand = "0.10"
