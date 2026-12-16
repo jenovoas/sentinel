@@ -41,18 +41,6 @@ logs/*.log
 !AGENTS.md
 !LICENSE
 
-# Archivos de contexto/config local (no versionar)
-MEMORY.md
-reasonix.toml
-graphify-out/
-# Added by code-review-graph
-.code-review-graph/
-.aider*
-.omo/
-.openspec/
-.dsh/
-*.bak*
-
 # Estado de runtime de servicios (no versionar): sesiones, 2FA y notificaciones
 authelia/config/db.sqlite3
 authelia/config/notifications.txt
