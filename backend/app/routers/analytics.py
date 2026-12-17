@@ -13,11 +13,16 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_db
 from app.models.monitoring import Anomaly, MetricSample, AnomalyType, SeverityLevel
+from app.security.auth import get_current_user
 from app.services.metrics_history import MetricsHistoryService
 
 
 logger = logging.getLogger(__name__)
-router = APIRouter(prefix="/api/v1/analytics", tags=["analytics"])
+router = APIRouter(
+    prefix="/api/v1/analytics",
+    tags=["analytics"],
+    dependencies=[Depends(get_current_user)],
+)
 
 
 @router.get("/metrics/recent")
@@ -28,6 +33,7 @@ async def get_recent_metrics(
     """Get the last N metric samples"""
     samples = await MetricsHistoryService.get_last_n_samples(db, limit)
     return {
+        "available": True,
         "count": len(samples),
         "samples": [
             {
@@ -105,6 +111,8 @@ async def get_anomalies(
     )
 
     return {
+        "available": True,
+        "scope": "current_snapshot",
         "period": f"last {hours} hours",
         "count": len(anomalies),
         "anomalies": [

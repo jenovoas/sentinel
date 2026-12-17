@@ -15,7 +15,9 @@ Health Check Consumers:
 """
 
 from quantum.yatra_core import S60, PI_S60 # YATRA AUTO-INJECT
-from fastapi import APIRouter, Response, status
+import logging
+import os
+from fastapi import APIRouter, Depends, Response, status
 from datetime import datetime
 from typing import Dict, Any
 import asyncio
@@ -24,11 +26,22 @@ import redis.asyncio as redis
 import httpx
 from time import time
 
+from app.security.auth import get_current_superuser
+
+logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/v1")
 
-# Global state for role management
-app_role = "standby"  # "primary" or "standby"
-accept_requests = False  # Whether to serve client requests
+def _env_bool(name: str, default: bool = False) -> bool:
+    raw = os.getenv(name)
+    if raw is None:
+        return default
+    return raw.strip().lower() in {"1", "true", "yes", "on"}
+
+# Role management is driven by deployment configuration, not in-memory promotion.
+app_role = os.getenv("SENTINEL_ROLE", "standby").strip().lower()
+if app_role not in {"primary", "standby"}:
+    app_role = "standby"
+accept_requests = app_role == "primary" or _env_bool("SENTINEL_ACCEPT_REQUESTS", False)
 
 # Startup time for uptime calculation
 startup_time = datetime.now()
@@ -261,14 +274,19 @@ async def check_ollama() -> Dict[str, Any]:
         }
     """
     try:
-        import os
         from time import time
         
-        ollama_url = os.getenv("OLLAMA_URL", "http://ollama:11434")
+        ollama_url = os.getenv("OLLAMA_URL", "").strip()
+        if not ollama_url:
+            return {
+                "status": "disabled",
+                "error": "not_configured",
+                "enabled": False
+            }
         
         start = time()
         
-        async with httpx.AsyncClient(timeout=5.0) as client:
+        async with httpx.AsyncClient(timeout=1.5) as client:
             response = await client.get(f"{ollama_url}/api/tags")
             response.raise_for_status()
             
@@ -477,20 +495,19 @@ async def liveness_check():
 
 
 @router.post("/promote")
-async def promote_to_primary(response: Response):
+async def promote_to_primary(
+    response: Response,
+    _current_user=Depends(get_current_superuser),
+):
     """
     Promote this instance to primary role
-    
-    Used during failover to switch standby to primary
-    
-    This endpoint should be protected (authentication required)
+
+    Used during failover to switch standby to primary.
+
+    Protected: requires a platform superuser JWT.
     """
     global app_role, accept_requests
-    
-    # TODO: Add authentication check
-    # if not is_authorized(request):
-    #     raise HTTPException(status_code=401)
-    
+
     app_role = "primary"
     accept_requests = True
     
@@ -503,18 +520,19 @@ async def promote_to_primary(response: Response):
 
 
 @router.post("/demote")
-async def demote_to_standby(response: Response):
+async def demote_to_standby(
+    response: Response,
+    _current_user=Depends(get_current_superuser),
+):
     """
     Demote this instance to standby role
-    
-    Used during failback to return to standby mode
-    
-    This endpoint should be protected (authentication required)
+
+    Used during failback to return to standby mode.
+
+    Protected: requires a platform superuser JWT.
     """
     global app_role, accept_requests
-    
-    # TODO: Add authentication check
-    
+
     app_role = "standby"
     accept_requests = False
     

@@ -260,7 +260,7 @@ app.include_router(failsafe.router)  # Fail-Safe Security Layer
 app.include_router(workflows.router)  # Workflow Recommendations
 app.include_router(gamma.router)  # Guardian Gamma (HITL)
 app.include_router(metrics_summary.router)  # Metrics Summary for GUI
-app.include_router(websocket.router)  # Real-time Battlefield UI
+# app.include_router(websocket.router)  # Legacy unauthenticated Battlefield WS disabled until auth is implemented
 app.include_router(truthsync.router)  # Truth verification service
 app.include_router(ai_tools.router)  # AI Autonomous Tools (File/Command access)
 # Commented out routers with missing dependencies:

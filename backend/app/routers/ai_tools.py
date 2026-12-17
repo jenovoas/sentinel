@@ -9,15 +9,21 @@ import subprocess
 import logging
 from pathlib import Path
 from typing import Optional
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
+
+from app.security.auth import get_current_superuser
 
 logger = logging.getLogger(__name__)
 
-router = APIRouter(prefix="/api/v1/ai/tools", tags=["AI Tools"])
+router = APIRouter(
+    prefix="/api/v1/ai/tools",
+    tags=["AI Tools"],
+    dependencies=[Depends(get_current_superuser)],
+)
 
-# Security: Only allow operations within Sentinel directory
-ALLOWED_BASE_PATH = Path("/home/jnovoas/sentinel")
+# Security: Only allow operations within the configured base directory.
+ALLOWED_BASE_PATH = Path(os.getenv("SENTINEL_AI_BASE_PATH", "/app")).resolve()
 
 # Dangerous commands that should never be executed
 BLOCKED_COMMANDS = [
@@ -47,15 +53,19 @@ class ReadFileRequest(BaseModel):
 
 
 def validate_path(path: str) -> Path:
-    """Validate that path is within allowed directory"""
-    abs_path = Path(path).resolve()
-    
-    if not str(abs_path).startswith(str(ALLOWED_BASE_PATH)):
+    """Validate that path is within the configured base directory."""
+    base = ALLOWED_BASE_PATH
+    candidate = Path(path)
+    if not candidate.is_absolute():
+        candidate = base / candidate
+    abs_path = candidate.resolve()
+
+    if abs_path != base and not abs_path.is_relative_to(base):
         raise HTTPException(
             status_code=403,
-            detail=f"Access denied: Path must be within {ALLOWED_BASE_PATH}"
+            detail=f"Access denied: Path must be within {base}"
         )
-    
+
     return abs_path
 
 
@@ -190,12 +200,12 @@ async def execute_command(request: ExecuteCommandRequest):
 
 
 @router.get("/list_dir")
-async def list_directory(path: str = "/home/jnovoas/sentinel"):
+async def list_directory(path: str = str(ALLOWED_BASE_PATH)):
     """
     List contents of a directory.
     
     Security:
-    - Only allows listing within /home/jnovoas/sentinel
+    - Only allows listing within the configured base directory
     """
     try:
         dir_path = validate_path(path)

@@ -14,6 +14,8 @@ from datetime import datetime
 
 from app.database import get_db
 from app.config import get_settings
+from app.models.user import User
+from app.security.auth import get_current_user
 from app.services.cortex_engine import CortexDecisionEngine
 
 logger = logging.getLogger(__name__)
@@ -123,7 +125,8 @@ async def submit_event(
 async def get_decisions(
     limit: int = 100,
     decision_type: Optional[str] = None,
-    db: AsyncSession = Depends(get_db)
+    db: AsyncSession = Depends(get_db),
+    _current_user: User = Depends(get_current_user),
 ):
     """Get recent decisions"""
     engine = CortexDecisionEngine(db)
@@ -145,7 +148,10 @@ async def get_decisions(
 
 
 @router.get("/patterns")
-async def get_patterns(db: AsyncSession = Depends(get_db)):
+async def get_patterns(
+    db: AsyncSession = Depends(get_db),
+    _current_user: User = Depends(get_current_user),
+):
     """Get all security patterns"""
     from sqlalchemy import select
     from app.models.security_pattern import SecurityPattern
@@ -172,7 +178,8 @@ async def get_patterns(db: AsyncSession = Depends(get_db)):
 @router.get("/stats")
 async def get_stats(
     hours: int = 24,
-    db: AsyncSession = Depends(get_db)
+    db: AsyncSession = Depends(get_db),
+    _current_user: User = Depends(get_current_user),
 ):
     """Get Cortex Engine statistics"""
     engine = CortexDecisionEngine(db)

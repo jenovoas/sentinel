@@ -89,7 +89,8 @@ class Settings(BaseSettings):
         """Perform startup security checks."""
         # Check for weak SECRET_KEY in production
         default_key = "your-secret-key-change-in-production-min-32-chars-xyz123"
-        if self.environment == "production":
+        default_telemetry_token = "sentinel-internal-ebpf-key-2025"
+        if self.environment in {"production", "staging"}:
             if self.secret_key == default_key:
                 raise ValueError(
                     "❌ CRITICAL SECURITY ERROR: Default SECRET_KEY detected in production! "
@@ -97,6 +98,11 @@ class Settings(BaseSettings):
                 )
             if len(self.secret_key) < 32:
                  raise ValueError("❌ SECURITY ERROR: SECRET_KEY is too short (min 32 chars).")
+            if self.internal_telemetry_token == default_telemetry_token:
+                raise ValueError(
+                    "❌ SECURITY ERROR: Default INTERNAL_TELEMETRY_TOKEN detected; "
+                    "set a unique secret in the environment."
+                )
     """
     JWT signing key for token generation.
     

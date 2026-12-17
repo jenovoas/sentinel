@@ -6,5 +6,6 @@
 *.so
 !quantum/*.so
 !backend/me60os_core.so
+!backend/app/me60os_core.so
 *.dll
 *.exe

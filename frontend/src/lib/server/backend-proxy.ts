@@ -23,7 +23,6 @@ const BACKEND_ROUTES: Record<string, readonly [string, string][]> = {
   "backup/trigger": [["POST", "/api/v1/backup/trigger"]],
   "dashboard/status": [["GET", "/api/v1/dashboard/status"]],
   "failsafe/status": [["GET", "/api/v1/failsafe/status"]],
-  "lattice/hologram": [["GET", "/api/v1/lattice/hologram"]],
   "gamma/pending": [["GET", "/api/v1/gamma/pending"]],
 };
 

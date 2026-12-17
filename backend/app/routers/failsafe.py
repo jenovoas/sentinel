@@ -7,7 +7,7 @@ Acts as the bridge between Sentinel and automated remediation.
 Events are queued and sent to N8N webhooks with proper authentication.
 """
 
-from fastapi import APIRouter, HTTPException, BackgroundTasks
+from fastapi import APIRouter, Depends, HTTPException, BackgroundTasks
 from pydantic import BaseModel, Field
 from typing import Literal, Optional, Dict, Any
 from datetime import datetime
@@ -15,7 +15,13 @@ import httpx
 import os
 import logging
 
-router = APIRouter(prefix="/api/v1/failsafe", tags=["fail-safe"])
+from app.security.auth import get_current_user
+
+router = APIRouter(
+    prefix="/api/v1/failsafe",
+    tags=["fail-safe"],
+    dependencies=[Depends(get_current_user)],
+)
 logger = logging.getLogger(__name__)
 
 # ============================================================================

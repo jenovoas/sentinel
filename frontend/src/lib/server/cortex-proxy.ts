@@ -10,7 +10,7 @@ import {
   sessionError,
 } from "@/lib/server/session";
 
-const CORTEX_INTERNAL_URL = process.env.CORTEX_INTERNAL_URL || "http://backend:8000";
+const CORTEX_INTERNAL_URL = process.env.CORTEX_INTERNAL_URL || "http://cortex:8000";
 const CORTEX_ROUTES: Record<string, readonly [string, string][]> = {
   "analytics/anomalies": [["GET", "/api/v1/analytics/anomalies"]],
   "analytics/metrics/recent": [["GET", "/api/v1/analytics/metrics/recent"]],

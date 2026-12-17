@@ -6,10 +6,11 @@ Exposes TruthSync client to the frontend for claim verification
 from quantum.yatra_core import S60, PI_S60 # YATRA AUTO-INJECT
 import logging
 import asyncio
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
 from typing import Optional, Dict
 
+from app.security.auth import get_current_user
 from app.services.truthsync import truthsync_client
 
 logger = logging.getLogger(__name__)
@@ -20,7 +21,7 @@ class VerificationRequest(BaseModel):
     text: str
     metadata: Optional[Dict] = None
 
-@router.post("/verify")
+@router.post("/verify", dependencies=[Depends(get_current_user)])
 async def verify_claim(request: VerificationRequest):
     """
     Verify a claim or query using TruthSync service
@@ -44,7 +45,7 @@ async def verify_claim(request: VerificationRequest):
             "explanation": f"Service error: {str(e)}"
         }
 
-@router.get("/search")
+@router.get("/search", dependencies=[Depends(get_current_user)])
 async def search_truth(query: str = Query(...), max_results: int = 5):
     """
     Direct search for information using TruthAlgorithm providers (DuckDuckGo/Google)

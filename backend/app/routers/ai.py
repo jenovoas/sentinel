@@ -200,7 +200,7 @@ async def query_ai(query: AIQuery, _current_user: User = Depends(get_current_act
 
 
 @router.get("/health", response_model=AIHealth)
-async def ai_health():
+async def ai_health(_current_user: User = Depends(get_current_active_user)):
     """
     Check AI service health and available models
     
@@ -256,7 +256,8 @@ async def analyze_anomaly(
     title: str,
     description: str,
     metric_value: float,
-    threshold_value: float
+    threshold_value: float,
+    _current_user: User = Depends(get_current_active_user),
 ):
     """
     Get AI analysis of an anomaly

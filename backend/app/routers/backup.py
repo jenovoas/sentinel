@@ -17,7 +17,7 @@ Created: 2025-12-15
 
 from quantum.yatra_core import S60, PI_S60 # YATRA AUTO-INJECT
 from fastapi import APIRouter, Depends, HTTPException, Query
-from app.security.auth import get_current_admin_user
+from app.security.auth import get_current_admin_user, get_current_user
 from pydantic import BaseModel, Field
 from datetime import datetime, timedelta
 from typing import List, Optional, Dict, Any
@@ -28,7 +28,11 @@ import json
 from functools import lru_cache
 import time
 
-router = APIRouter(prefix="/api/v1/backup", tags=["backup"])
+router = APIRouter(
+    prefix="/api/v1/backup",
+    tags=["backup"],
+    dependencies=[Depends(get_current_user)],
+)
 
 # ============================================================================
 # PYDANTIC MODELS

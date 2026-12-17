@@ -39,27 +39,58 @@ async def _fetch_dict(query: str) -> Dict[str, Any]:
 async def get_system_metrics() -> Dict[str, Any]:
     """Host CPU/RAM/disco vía psutil; nunca lanza."""
     try:
+        memory = psutil.virtual_memory()
         return {
             "cpu_percent": psutil.cpu_percent(interval=None),
-            "mem_percent": psutil.virtual_memory().percent,
+            "mem_percent": memory.percent,
+            "mem_used": memory.used,
+            "mem_total": memory.total,
             "disk_percent": psutil.disk_usage("/").percent,
         }
     except Exception:
-        return {"cpu_percent": 0.0, "mem_percent": 0.0, "disk_percent": 0.0}
+        return {
+            "cpu_percent": 0.0,
+            "mem_percent": 0.0,
+            "mem_used": 0,
+            "mem_total": 0,
+            "disk_percent": 0.0,
+        }
 
 
 async def get_gpu_metrics() -> Dict[str, Any]:
     """Sin GPU en Fenix: estructura vacía, no N/A inventado."""
-    return {"available": False, "detail": "no GPU expuesta por el host"}
+    return {
+        "available": False,
+        "detail": "no GPU expuesta por el host",
+        "percent": None,
+        "memory_percent": None,
+        "temperature": None,
+    }
 
 
 async def get_network_metrics() -> Dict[str, Any]:
     """Contadores de red del host vía psutil."""
     try:
         io = psutil.net_io_counters()
-        return {"bytes_sent": io.bytes_sent, "bytes_recv": io.bytes_recv}
+        return {
+            "bytes_sent": io.bytes_sent,
+            "bytes_recv": io.bytes_recv,
+            "net_bytes_sent": io.bytes_sent,
+            "net_bytes_recv": io.bytes_recv,
+            "net_packets_sent": io.packets_sent,
+            "net_packets_recv": io.packets_recv,
+            "wifi": {},
+        }
     except Exception:
-        return {"bytes_sent": 0, "bytes_recv": 0}
+        return {
+            "bytes_sent": 0,
+            "bytes_recv": 0,
+            "net_bytes_sent": 0,
+            "net_bytes_recv": 0,
+            "net_packets_sent": 0,
+            "net_packets_recv": 0,
+            "wifi": {},
+        }
 
 
 async def get_repo_activity(limit: int = 10) -> List[Dict[str, Any]]:
@@ -114,7 +145,7 @@ async def get_db_stats() -> Dict[str, Any]:
             stats["connections_total"] = await q("SELECT count(*) FROM pg_stat_activity")
             stats["connections_active"] = await q("SELECT count(*) FROM pg_stat_activity WHERE state = 'active'")
             stats["connections_idle"] = await q("SELECT count(*) FROM pg_stat_activity WHERE state = 'idle'")
-            # stats["db_size_bytes"] = await q("SELECT pg_database_size(current_database())") # Often needs explicit DB name context
+            stats["db_size_bytes"] = await q("SELECT pg_database_size(current_database())")
             stats["locks"] = await q("SELECT count(*) FROM pg_locks")
         return stats
     except Exception as e:

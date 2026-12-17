@@ -7,6 +7,7 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
+    "test": "node --test --experimental-strip-types tests/*.mts",
     "type-check": "tsc --noEmit"
   },
   "dependencies": {
@@ -35,5 +36,8 @@
   "devDependencies": {
     "@tailwindcss/postcss": "^4.3.5",
     "@types/node": "^26.6.6"
+  },
+  "overrides": {
+    "semver": "7.8.6"
   }
 }

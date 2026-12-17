@@ -4,14 +4,20 @@ FastAPI endpoint for recommending workflows based on incident context
 """
 
 from quantum.yatra_core import S60, PI_S60 # YATRA AUTO-INJECT
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 from typing import List, Optional, Dict
 import json
 from pathlib import Path
 import re
 
-router = APIRouter(prefix="/api/workflows", tags=["workflows"])
+from app.security.auth import get_current_user
+
+router = APIRouter(
+    prefix="/api/workflows",
+    tags=["workflows"],
+    dependencies=[Depends(get_current_user)],
+)
 
 # Load workflow index
 WORKFLOW_INDEX_PATH = Path("/home/jnovoas/sentinel/workflow_index.json")

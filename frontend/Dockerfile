@@ -13,20 +13,21 @@ COPY . .
 
 RUN npm run build
 
-FROM node:22-slim
+FROM node:22-slim AS runner
 
 WORKDIR /app
+ENV NODE_ENV=production
+ENV HOSTNAME=0.0.0.0
+ENV PORT=3000
 
-COPY package*.json ./
-
-RUN npm ci --legacy-peer-deps --omit=dev
-
-COPY --from=builder /app/.next ./.next
+RUN groupadd --system --gid 1001 nextjs \
+    && useradd --system --uid 1001 --gid nextjs --no-create-home nextjs
 
 COPY --from=builder /app/public ./public
+COPY --from=builder --chown=nextjs:nextjs /app/.next/standalone ./
+COPY --from=builder --chown=nextjs:nextjs /app/.next/static ./.next/static
 
-COPY next.config.js ./
-
+USER nextjs
 EXPOSE 3000
 
-CMD ["npm", "start"]
+CMD ["node", "server.js"]

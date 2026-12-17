@@ -62,14 +62,16 @@ def preflight(token=None):
 
     if str(health.get("status", "")).upper() != "OK":
         raise SystemExit("Cortex no está saludable; no se envió carga.")
-    if "scheduler_emergency_shutdown" not in health:
+    metrics = health.get("metrics", {}) if isinstance(health.get("metrics"), dict) else {}
+    health_view = {**metrics, **health}
+    if "scheduler_emergency_shutdown" not in health_view:
         raise SystemExit(
             "/health no expone scheduler_emergency_shutdown; "
             "no se puede autorizar la carga."
         )
-    if health["scheduler_emergency_shutdown"]:
-        queue_len = health.get("scheduler_queue_len", "desconocida")
-        critical = health.get("tasks_critical", "desconocidas")
+    if health_view["scheduler_emergency_shutdown"]:
+        queue_len = health_view.get("scheduler_queue_len", "desconocida")
+        critical = health_view.get("tasks_critical", "desconocidas")
         raise SystemExit(
             "Dead-man activo "
             f"(cola={queue_len}, tareas críticas={critical}); no se envió carga."
@@ -109,7 +111,7 @@ def send_truth_claim_req(engine_id, payload, token=None):
     body = json.dumps({
         "engine": f"stress_worker_{engine_id}",
         "claim_payload": payload,
-        "trust_threshold": 0.85
+        "trust_threshold_s60_raw": 11016000
     }).encode("utf-8")
 
     headers = {"Content-Type": "application/json"}

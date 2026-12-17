@@ -44,3 +44,9 @@ logs/*.log
 # Estado de runtime de servicios (no versionar): sesiones, 2FA y notificaciones
 authelia/config/db.sqlite3
 authelia/config/notifications.txt
+
+# Secretos de entorno: solo se versionan las plantillas
+.env
+.env.*
+!.env.example
+!.env.staging.example

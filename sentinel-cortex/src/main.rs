@@ -206,6 +206,7 @@ pub(crate) struct AppState {
     quantum_scheduler_status: Arc<Mutex<SchedulerRuntimeStatus>>,
     bio_resonator: Arc<Mutex<quantum::bio_resonator::BioResonator>>,
     qhc: Arc<parking_lot::Mutex<qhc_client::QhcStatus>>,
+    truthsync: Arc<parking_lot::Mutex<truthsync_core::TruthSyncEngine>>,
 }
 
 /// Numerador sexagesimal de borde (`(user+sys) mod 60 + 20`, o 35 si no hay `/proc/stat`)
@@ -659,6 +660,9 @@ async fn run_cortex(bridge: EbpfBridge) {
         quantum_scheduler_status,
         bio_resonator: bio_resonator.clone(),
         qhc: qhc.clone(),
+        truthsync: Arc::new(parking_lot::Mutex::new(
+            truthsync_core::TruthSyncEngine::new(),
+        )),
     });
     qhc_client::spawn(qhc);
     tokio::spawn(async {
@@ -1600,7 +1604,7 @@ pub(crate) async fn truth_claim_handler(
     let semantic_firewall = sentinel_cortex::security::AIOpsSemanticFirewall::new();
     let detections = semantic_firewall.inspect(&payload.claim_payload);
     let blocked = critical_pattern_detected || !detections.is_empty();
-    let (status, security_event_logged) = if blocked {
+    if blocked {
         let event = serde_json::json!({
             "event": "truth_claim_blocked",
             "engine": &payload.engine,
@@ -1609,35 +1613,99 @@ pub(crate) async fn truth_claim_handler(
             "detections": detections.iter().map(|item| item.injection_type.as_str()).collect::<Vec<_>>(),
             "recorded_at": chrono::Utc::now().to_rfc3339(),
         });
-        match state.security_wal.write(&event.to_string()) {
+        let (status, security_event_logged) = match state.security_wal.write(&event.to_string()) {
             Ok(()) => (StatusCode::FORBIDDEN, true),
             Err(error) => {
                 tracing::error!("No se pudo persistir evento TruthSync en WAL: {error}");
                 (StatusCode::SERVICE_UNAVAILABLE, false)
             }
-        }
-    } else {
-        (StatusCode::SERVICE_UNAVAILABLE, false)
-    };
+        };
+        return (
+            status,
+            Json(TruthClaimResponse {
+                claim_valid: false,
+                verification_available: false,
+                verification_status: "blocked_by_security",
+                sentinel_score_s60_raw: None,
+                truthsync_cache_hit: false,
+                security_blocked: true,
+                security_event_logged,
+                verification_time_us: None,
+                current_coherence_raw: None,
+                future_coherence_raw: None,
+                cascade_mitigated: None,
+                ring0_intercepts: None,
+            }),
+        );
+    }
 
+    let lattice_energy = state.lattice.lock().unwrap().total_energy_raw();
+    let now_secs = chrono::Utc::now().timestamp();
+    let timestamp_s60 = me60os_core::spa::SPA::from_int(now_secs % 3600);
+    let result = {
+        let mut engine = state.truthsync.lock();
+        engine.verify_node_text(
+            &payload.engine,
+            &payload.claim_payload,
+            lattice_energy,
+            timestamp_s60,
+        )
+    };
+    let score_raw = result.verification.overall_trust_score.to_raw();
+
+    if result.verification.critical_pattern_detected {
+        let event = serde_json::json!({
+            "event": "truth_claim_blocked",
+            "engine": &payload.engine,
+            "claim_payload": &payload.claim_payload,
+            "reason": "truthsync_critical_pattern",
+            "recorded_at": chrono::Utc::now().to_rfc3339(),
+        });
+        let (status, security_event_logged) = match state.security_wal.write(&event.to_string()) {
+            Ok(()) => (StatusCode::FORBIDDEN, true),
+            Err(error) => {
+                tracing::error!("No se pudo persistir evento TruthSync en WAL: {error}");
+                (StatusCode::SERVICE_UNAVAILABLE, false)
+            }
+        };
+        return (
+            status,
+            Json(TruthClaimResponse {
+                claim_valid: false,
+                verification_available: true,
+                verification_status: "blocked_by_security",
+                sentinel_score_s60_raw: Some(score_raw),
+                truthsync_cache_hit: false,
+                security_blocked: true,
+                security_event_logged,
+                verification_time_us: Some(result.verification.verification_time_us),
+                current_coherence_raw: Some(result.current_coherence.to_raw()),
+                future_coherence_raw: Some(result.future_coherence.to_raw()),
+                cascade_mitigated: Some(result.is_cascade_mitigated),
+                ring0_intercepts: None,
+            }),
+        );
+    }
+
+    let claim_valid = score_raw >= payload.trust_threshold_s60_raw;
     (
-        status,
+        StatusCode::OK,
         Json(TruthClaimResponse {
-            claim_valid: false,
-            verification_available: false,
-            verification_status: if blocked {
-                "blocked_by_security"
+            claim_valid,
+            verification_available: true,
+            verification_status: if claim_valid {
+                "verified"
             } else {
-                "unavailable"
+                "rejected_low_trust"
             },
-            sentinel_score_s60_raw: None,
+            sentinel_score_s60_raw: Some(score_raw),
             truthsync_cache_hit: false,
-            security_blocked: blocked,
-            security_event_logged,
-            verification_time_us: None,
-            current_coherence_raw: None,
-            future_coherence_raw: None,
-            cascade_mitigated: None,
+            security_blocked: false,
+            security_event_logged: false,
+            verification_time_us: Some(result.verification.verification_time_us),
+            current_coherence_raw: Some(result.current_coherence.to_raw()),
+            future_coherence_raw: Some(result.future_coherence.to_raw()),
+            cascade_mitigated: Some(result.is_cascade_mitigated),
             ring0_intercepts: None,
         }),
     )
@@ -1764,6 +1832,9 @@ mod tests {
             quantum_scheduler_status,
             bio_resonator,
             qhc,
+            truthsync: Arc::new(parking_lot::Mutex::new(
+                truthsync_core::TruthSyncEngine::new(),
+            )),
         });
 
         let auth_config = Arc::new(
@@ -2192,7 +2263,7 @@ mod tests {
         let (app, _wal_dir) = make_test_app();
         let request_body = serde_json::json!({
             "engine": "test-engine",
-            "claim_payload": "normal operation",
+            "claim_payload": "El kernel eBPF reporta latencia de 2ms. El nodo hexagonal fue actualizado exitosamente.",
             "trust_threshold_s60_raw": me60os_core::spa::SPA::SCALE_0 / 2
         });
         let response = app
@@ -2211,19 +2282,21 @@ mod tests {
             .await
             .unwrap();
 
-        assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE);
+        assert_eq!(response.status(), StatusCode::OK);
         let body = axum::body::to_bytes(response.into_body(), usize::MAX)
             .await
             .unwrap();
         let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
 
-        assert_eq!(json["claim_valid"], false);
-        assert_eq!(json["verification_available"], false);
-        assert_eq!(json["verification_status"], "unavailable");
-        assert!(json["sentinel_score_s60_raw"].is_null());
+        assert_eq!(json["claim_valid"], true);
+        assert_eq!(json["verification_available"], true);
+        assert_eq!(json["verification_status"], "verified");
+        assert!(json["sentinel_score_s60_raw"].is_i64());
         assert_eq!(json["security_blocked"], false);
         assert_eq!(json["security_event_logged"], false);
-        assert!(json["verification_time_us"].is_null());
+        assert!(json["verification_time_us"].is_u64());
+        assert!(json["current_coherence_raw"].is_i64());
+        assert!(json["future_coherence_raw"].is_i64());
         assert!(json["ring0_intercepts"].is_null());
     }
 

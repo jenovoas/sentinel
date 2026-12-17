@@ -11,6 +11,9 @@ echo "🔄 Running Alembic migrations..."
 
 python -m alembic upgrade head
 
+echo "🗄️ Ensuring all model tables exist..."
+python -c "import asyncio; import app.models; from app.database import init_db; asyncio.run(init_db())"
+
 echo "🔐 Initializing missing Cortex security patterns..."
 python -m app.init_cortex
 

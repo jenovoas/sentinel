@@ -40,39 +40,48 @@ class MonitoringOrchestrator:
 
             # Step 2: Detect anomalies
             detector = await get_anomaly_detector()
+            system = snapshot.get("system", {})
+            network = snapshot.get("network", {})
+            db_stats = snapshot.get("db_stats", {})
+            gpu = snapshot.get("gpu", {}) or {}
+            network_bytes = network.get("net_bytes_sent", network.get("bytes_sent", 0)) + network.get(
+                "net_bytes_recv", network.get("bytes_recv", 0)
+            )
+            memory_used_mb = system.get("mem_used", 0) / (1024 * 1024)
+            memory_total_mb = system.get("mem_total", 0) / (1024 * 1024)
             anomalies = await detector.analyze_metrics(
-                cpu=snapshot["system"]["cpu_percent"],
-                memory=snapshot["system"]["mem_percent"],
-                network_bytes=snapshot["network"]["net_bytes_sent"] + snapshot["network"]["net_bytes_recv"],
-                gpu=snapshot.get("gpu", {}).get("percent"),
-                db_connections=snapshot["db_stats"]["connections_active"],
-                db_locks=snapshot["db_stats"]["locks"],
-                memory_used_mb=snapshot["system"]["mem_used"] / (1024 * 1024),  # Convert bytes to MB
-                memory_total_mb=snapshot["system"]["mem_total"] / (1024 * 1024),  # Convert bytes to MB
+                cpu=system.get("cpu_percent", 0.0),
+                memory=system.get("mem_percent", 0.0),
+                network_bytes=network_bytes,
+                gpu=gpu.get("percent", gpu.get("gpu_percent")),
+                db_connections=db_stats.get("connections_active", 0),
+                db_locks=db_stats.get("locks", 0),
+                memory_used_mb=memory_used_mb,
+                memory_total_mb=memory_total_mb,
             )
 
             # Step 3: Store metrics sample
-            net_stats = snapshot["network"]
-            db_stats_info = snapshot["db_stats"]
-            wifi_info = net_stats.get("wifi", {})
+            net_stats = network
+            db_stats_info = db_stats
+            wifi_info = net_stats.get("wifi", {}) or {}
             
             sample = await MetricsHistoryService.store_metric_sample(
                 session,
-                cpu=snapshot["system"]["cpu_percent"],
-                memory=snapshot["system"]["mem_percent"],
-                memory_used_mb=snapshot["system"]["mem_used"] / (1024 * 1024),
-                memory_total_mb=snapshot["system"]["mem_total"] / (1024 * 1024),
-                network_bytes_sent=net_stats.get("net_bytes_sent", 0),
-                network_bytes_recv=net_stats.get("net_bytes_recv", 0),
+                cpu=system.get("cpu_percent", 0.0),
+                memory=system.get("mem_percent", 0.0),
+                memory_used_mb=memory_used_mb,
+                memory_total_mb=memory_total_mb,
+                network_bytes_sent=net_stats.get("net_bytes_sent", net_stats.get("bytes_sent", 0)),
+                network_bytes_recv=net_stats.get("net_bytes_recv", net_stats.get("bytes_recv", 0)),
                 network_packets_sent=net_stats.get("net_packets_sent", 0),
                 network_packets_recv=net_stats.get("net_packets_recv", 0),
                 db_connections_total=db_stats_info.get("connections_total", 0),
                 db_connections_active=db_stats_info.get("connections_active", 0),
                 db_locks=db_stats_info.get("locks", 0),
                 db_size_bytes=db_stats_info.get("db_size_bytes", 0),
-                gpu_percent=snapshot.get("gpu", {}).get("percent"),
-                gpu_memory_percent=snapshot.get("gpu", {}).get("memory_percent"),
-                gpu_temperature=snapshot.get("gpu", {}).get("temperature"),
+                gpu_percent=gpu.get("percent", gpu.get("gpu_percent")),
+                gpu_memory_percent=gpu.get("memory_percent", gpu.get("gpu_memory_percent")),
+                gpu_temperature=gpu.get("temperature", gpu.get("gpu_temp")),
                 wifi_ssid=wifi_info.get("ssid"),
                 wifi_signal=wifi_info.get("signal"),
                 wifi_connected=wifi_info.get("connected", False),

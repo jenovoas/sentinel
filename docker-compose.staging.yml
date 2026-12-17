@@ -1,0 +1,31 @@
+# Sentinel staging/test/pentest override.
+# Usage:
+#   docker compose -p sentinel-staging --env-file .env.staging \
+#     -f docker-compose.yml -f docker-compose.staging.yml up -d --build
+services:
+  backend:
+    environment:
+      FASTAPI_ENV: staging
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      SENTINEL_ROLE: ${SENTINEL_ROLE:-primary}
+      SENTINEL_ACCEPT_REQUESTS: ${SENTINEL_ACCEPT_REQUESTS:-true}
+    volumes:
+      - ${LDAP_CA_CERT_PATH:-/dev/null}:/etc/sentinel/ldap-ca.crt:ro
+
+  celery_worker:
+    environment:
+      FASTAPI_ENV: staging
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+
+  celery_beat:
+    environment:
+      FASTAPI_ENV: staging
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+
+  cortex:
+    environment:
+      RUST_LOG: ${RUST_LOG:-info}
+
+  frontend:
+    environment:
+      NODE_ENV: production

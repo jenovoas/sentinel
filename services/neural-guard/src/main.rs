@@ -32,7 +32,9 @@ async fn main() {
 
     let prometheus_url =
         std::env::var("PROMETHEUS_URL").expect("PROMETHEUS_URL variable de entorno no encontrada");
-    let n8n_url = std::env::var("N8N_URL").expect("N8N_URL variable de entorno no encontrada");
+    let n8n_url = std::env::var("N8N_URL").unwrap_or_default();
+    let n8n_enabled =
+        !n8n_url.trim().is_empty() && !n8n_url.trim().eq_ignore_ascii_case("disabled");
     let loki_url = std::env::var("LOKI_URL").expect("LOKI_URL variable de entorno no encontrada");
     let redis_url =
         std::env::var("REDIS_URL").expect("REDIS_URL variable de entorno no encontrada");
@@ -108,6 +110,14 @@ async fn main() {
                     std::time::Instant::now(),
                     alert_cooldown,
                 ) {
+                    if !n8n_enabled {
+                        tracing::warn!(
+                            ?incident,
+                            "🚨 Incidente correlacionado detectado (webhook N8N deshabilitado)"
+                        );
+                        sent_alerts.insert(alert_key, std::time::Instant::now());
+                        continue;
+                    }
                     tracing::error!("🚨 Incidente correlacionado detectado: {:?}", incident);
                     let webhook_url = format!("{}/webhook/{}", n8n_url, incident.n8n_playbook);
                     match n8n_client.post(&webhook_url).json(&incident).send().await {

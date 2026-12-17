@@ -92,8 +92,14 @@ async fn subscribe(url: &str, tx: &SyncSender<CrystalInput>) -> anyhow::Result<(
 }
 
 pub(crate) async fn run(tx: SyncSender<CrystalInput>) {
-    let url = std::env::var("MYCNET_STREAM_URL")
-        .unwrap_or_else(|_| "ws://10.88.0.1:7474/api/v1/stream".to_string());
+    let url = match std::env::var("MYCNET_STREAM_URL") {
+        Ok(value) if value.trim().is_empty() || value.trim().eq_ignore_ascii_case("disabled") => {
+            tracing::info!("MyCNet mesh subscriber disabled (MYCNET_STREAM_URL)");
+            return;
+        }
+        Ok(value) => value,
+        Err(_) => "ws://10.88.0.1:7474/api/v1/stream".to_string(),
+    };
     loop {
         if let Err(error) = subscribe(&url, &tx).await {
             tracing::warn!(%error, "MyCNet mesh unavailable; reconnecting in 5s");
