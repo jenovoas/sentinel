@@ -26,7 +26,7 @@
 ```
 http://localhost:5678
 Usuario: admin
-Password: REDACTED_PASSWORD
+Password: (ver `.env` — `N8N_PASSWORD`; no versionar)
 ```
 
 ### 2. Configurar Slack Webhook
@@ -44,13 +44,13 @@ Password: REDACTED_PASSWORD
 **Configurar en n8n**:
 
 ```bash
-# Opción 1: En podman-compose.yml
+# Opción 1: En docker-compose.staging.yml
 n8n:
   environment:
     - SLACK_WEBHOOK_URL=https://hooks.slack.com/services/YOUR/WEBHOOK/URL
 
 # Luego reiniciar
-podman-compose restart n8n
+docker compose restart n8n
 ```
 
 ### 3. Importar Workflows

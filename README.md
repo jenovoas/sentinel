@@ -28,7 +28,7 @@
      │      Túnel VPN: 10.88.0.1/24     │    │      Túnel VPN: 10.88.0.2/24     │
      │      Rol: Dev + Sentinel Core    │    │      Rol: Prod + Sentinel Nodes  │
      ├──────────────────────────────────┤    ├──────────────────────────────────┤
-     │ • Sentinel Cortex API (:8000)    │    │ • Traefik v3 Reverse Proxy       │
+     │ • Sentinel Cortex API (:8001)    │    │ • Traefik v3 Reverse Proxy       │
      │ • Retículo SHM (67.951 Nodos)    │    │ • PowerDNS secundario (dns2)     │
      │ • eBPF LSM (guardian_alpha_lsm)  │    │ • Sentinel Verifier (Invariantes)│
      │ • float_detector (Anti-Drift)    │    │ • MycNet Daemon Mesh (:7474)     │
@@ -49,7 +49,7 @@
 1. eBPF Ring-0 (LSM / XDP / TC Hooks)
       │ (Crea maps y hooks de seguridad en /sys/fs/bpf)
       ▼
-2. sentinel-cortex (Rust :8000)
+2. sentinel-cortex (Rust :8001)
       │ (Inicializa /dev/shm/me60os_lattice con 67.951 nodos y arranca el bombeo PAI)
       ▼
 3. mycnetd (Rust :7474)
@@ -75,7 +75,7 @@
 
 ---
 
-## 📦 Workspace Cargo (5 crates Rust del workspace)
+## 📦 Workspace Cargo (6 crates Rust del workspace)
 
 Sentinel posee una **dualidad arquitectónica deliberada**:
 
@@ -107,12 +107,12 @@ flowchart TD
         K -->|Respuesta Autónoma| R[Rotación de Frecuencias de Encriptación & Honeypots Dinámicos]
     end
 
-    subgraph Obs ["4. Observabilidad HA, SOAR (n8n) y Consola Tauri"]
+    subgraph Obs ["4. Observabilidad HA, SOAR (n8n) y Consola TUI"]
         G & I & K <-->|Retroalimentación Continua| N[Prometheus, Mimir, Loki & Grafana]
         N --> O[Neural Guard: Dos Nervios + Acoplamiento Térmico]
         O -->|Flujos Pre-procesados| P[n8n SOAR: Aislamiento de Atacante + Alertmanager SMTP]
         P --> R
-        K & N --> Q[Panel Nativo Tauri / TUI & Portal Multi-Tenant para SysAdmin]
+        K & N --> Q[TUI & Portal Multi-Tenant para SysAdmin]
     end
 ```
 
@@ -178,7 +178,6 @@ Las plataformas de observabilidad convencionales (Datadog, Splunk, New Relic, Gr
   * *Proyección PAI-60*: Proyecta los tokens y estados latentes del modelo hacia el retículo cristalino mediante `token_to_amplitude` sin contaminación flotante.
   * *Egress*: Audita y certifica cada salida del modelo mediante **TruthSync Core** atando el hash **SHA3-512** a la energía física viva del lattice.
 * **WAL Forense de Doble Carril (`forensic_wal.rs` & `dual_lane.rs`)**: Segregación física entre el *Security Lane* (0 buffering, `fsync` inmediato, firmas encadenadas HMAC-SHA256 y nonces anti-replay) y el *Observability Lane* (buffering adaptativo con reordenamiento temporal y control de *backpressure*).
-* **Documentación Comercial Completa**: Ver [`docs/00_fundamentos/AIOPS_SHIELD_COMMERCIAL.md`](./docs/00_fundamentos/AIOPS_SHIELD_COMMERCIAL.md).
 
 ### ⚔️ 3.6. Defensa Activa, `CrystalCipher` (Cifrado Efímero por Pulso del Cristal) y Honeypots Dinámicos
 
@@ -193,10 +192,10 @@ Sentinel no es un sistema de monitoreo pasivo que se limita a emitir alertas mie
 * **Flujos de Ejecución Pre-procesados en n8n (SOAR)**: Cuando **Neural Guard** (correlación cruzada de *Nervio A: Intrusión* y *Nervio B: Integridad* con acoplamiento térmico S60) y el Cortex detectan un ataque coordinado, disparan playbooks pre-compilados en **n8n** con *debounce* inteligente.
 * **Aislamiento y Honeypots Dinámicos**: El sistema aísla en caliente el proceso o dirección origen desde Ring-0 (`isolate_pid` en LSM / bloqueo XDP) y redirige silenciosamente al atacante hacia **Honeypots Dinámicos** (entornos señuelo instrumentados), permitiendo capturar sus técnicas, herramientas y vectores de ataque en el WAL forense sin exponer los activos reales de producción.
 
-### 🖥️ 3.7. Retroalimentación de Observabilidad (Grafana, Mimir, Prometheus, Loki) y Consola Tauri
+### 🖥️ 3.7. Retroalimentación de Observabilidad (Grafana, Mimir, Prometheus, Loki) y Consola TUI
 
 * **Cortex Alimentado por Telemetría Histórica y en Vivo**: El Cortex mantiene un lazo cerrado donde no solo exporta métricas, sino que se retroalimenta de **Prometheus** (tiempo real), **Mimir** (almacenamiento de series temporales de largo plazo y multi-tenancy), **Loki** (agregación de flujos de logs de kernel, syslog y auditd) y **Grafana**.
-* **Panel en Tauri y Consola de Administración (`gui/src-tauri/`, `sentinel_tui` y Portal Web)**: Proyecta toda la telemetría, el holograma 3D del lattice, el estado de los guardianes eBPF y los controles de respuesta en una **interfaz nativa en Tauri** (además de TUI en terminal y Dashboard Web), brindando al **SysAdmin** comando directo, visual e interactivo sobre cada capa de la infraestructura y de los servicios Multi-Tenant entregados a clientes (DNS, SMTP, IMAPS, Web, Cortex y VPN).
+* **Consola de Administración (`sentinel_tui` y Portal Web)**: Proyecta toda la telemetría, el holograma 3D del lattice, el estado de los guardianes eBPF y los controles de respuesta en TUI en terminal y Dashboard Web, brindando al **SysAdmin** comando directo, visual e interactivo sobre cada capa de la infraestructura y de los servicios Multi-Tenant entregados a clientes (DNS, SMTP, IMAPS, Web, Cortex y VPN).
 
 ---
 
@@ -204,7 +203,7 @@ Sentinel no es un sistema de monitoreo pasivo que se limita a emitir alertas mie
 
 ```text
 sentinel/
-├── sentinel-cortex/       Servidor Axum (:8000), drive continuo, ingesta eBPF,
+├── sentinel-cortex/       Servidor Axum (:8001), drive continuo, ingesta eBPF,
 │                          holograma fonónico (/api/v1/lattice/hologram), métricas Prometheus
 ├── me-60os-core/          Núcleo numérico S60, PAI-60, ResonantMatrix, IsochronousOscillator,
 │                          QHC, daemons nativos (qhc_agent, pai_neural_daemon, adm_agent, vid_agent)

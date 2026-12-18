@@ -19,7 +19,7 @@ Journald → Promtail → Loki → Grafana (Logs)
 
 - Base de datos de time-series para métricas
 - Scraping automático cada 15 segundos
-- Retención: 90 días o 10GB
+- Retención: 15 días (`--storage.tsdb.retention.time=15d` en `docker-compose.yml`)
 - Alerting integrado
 
 #### 2. **Node Exporter** (puerto 9100)
@@ -35,7 +35,11 @@ Journald → Promtail → Loki → Grafana (Logs)
 - Retención: 30 días
 - Compresión automática
 
-#### 4. **Promtail** (puerto 9080)
+#### 4. **Promtail** (puerto 9080) — NO desplegado en el stack dev actual
+
+> 2026-12-18: el `docker-compose.yml` vigente no incluye servicio Promtail
+> (el flujo journald→Promtail pertenece a la era fenix/host). Promtail está
+> EOL upstream: al retomar ingesta de logs de host, usar Grafana Alloy.
 
 - Agente de captura de logs
 - Lee journald del sistema
@@ -90,9 +94,9 @@ podman-compose up -d
 #### Ver logs de un servicio:
 
 ```bash
-podman-compose logs -f prometheus
-podman-compose logs -f loki
-podman-compose logs -f promtail
+docker compose logs -f prometheus
+docker compose logs -f loki
+docker compose logs -f promtail
 ```
 
 #### Detener el stack:
@@ -257,7 +261,7 @@ curl http://localhost:9100/metrics
 
 ```bash
 # Verificar Promtail
-podman-compose logs promtail
+docker compose logs promtail
 
 # Verificar que journald es accesible
 journalctl -n 10

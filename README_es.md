@@ -77,9 +77,6 @@ Contrato integrado y publicado el 2026-11-11 en Sentinel `1f1b6b56` y MyCNet
 pruebas del productor y smoke aislado con tres procesos; la medición en malla
 real, recall remoto y CRDT siguen pendientes o diferidos.
 
-- [Guía del productor MYKV v1](docs/ops/memoria-kv-mykv-v1.md): API,
-  configuración, wire, retries con la misma semilla, errores y evidencia.
-- [Especificación principal kv-publisher](openspec/specs/kv-publisher/spec.md).
 
 `Committed` requiere confirmación de todos los peers configurados; timeout
 significa resultado incierto. Reinvocar el CLI hace un store nuevo, no reanuda
