@@ -24,9 +24,7 @@ jobs:
         run: cargo build --all --release
 
       - name: Test
-        run: cargo test --all --release
-        env:
-          CARGO_PROFILE_RELEASE_PANIC: unwind
+        run: cargo test --all --profile test-release
 
       - name: Clippy
         run: cargo clippy --all -- -D warnings

@@ -19,3 +19,12 @@ opt-level = 3
 lto = true
 codegen-units = 1
 panic = "abort"
+
+# Perfil para `cargo test --all --profile test-release`: iguala release pero con
+# unwind. Con panic="abort" en release, cargo compila me60os en dos unidades
+# (abort para bins / unwind para tests) que colisionan en el mismo
+# libme60os_core.rlib (cargo#6313) y rompen truthsync-core y sentinel-cortex
+# con E0277/E0463. El build de producción (cargo build --release) NO cambia.
+[profile.test-release]
+inherits = "release"
+panic = "unwind"
