@@ -123,27 +123,35 @@ impl ResonantMatrix {
             let amp_i = self.crystals[i].get_amplitude();
 
             // Nearest Neighbors in Hexagonal 2D Grid Topology
-            let mut neighbor_indices = Vec::with_capacity(6);
+            // Array en stack (sin alloc por nodo): misma visitación, mismo orden.
+            let mut neighbor_indices = [0_usize; 6];
+            let mut neighbor_count = 0_usize;
             if i >= side {
-                neighbor_indices.push(i - side);
+                neighbor_indices[neighbor_count] = i - side;
+                neighbor_count += 1;
             } // North
             if i + side < size {
-                neighbor_indices.push(i + side);
+                neighbor_indices[neighbor_count] = i + side;
+                neighbor_count += 1;
             } // South
             if i % side > 0 {
-                neighbor_indices.push(i - 1);
+                neighbor_indices[neighbor_count] = i - 1;
+                neighbor_count += 1;
             } // West
             if (i + 1) % side != 0 && i + 1 < size {
-                neighbor_indices.push(i + 1);
+                neighbor_indices[neighbor_count] = i + 1;
+                neighbor_count += 1;
             } // East
             if i >= side && (i + 1) % side != 0 {
-                neighbor_indices.push(i - side + 1);
+                neighbor_indices[neighbor_count] = i - side + 1;
+                neighbor_count += 1;
             } // North-East
             if i + side < size && i % side > 0 {
-                neighbor_indices.push(i + side - 1);
+                neighbor_indices[neighbor_count] = i + side - 1;
+                neighbor_count += 1;
             } // South-West
 
-            for &n_idx in &neighbor_indices {
+            for &n_idx in &neighbor_indices[..neighbor_count] {
                 let amp_neighbor = self.crystals[n_idx].get_amplitude();
                 let diff = amp_i - amp_neighbor;
                 if diff.to_raw() > 0 {
@@ -256,18 +264,88 @@ impl ResonantMatrix {
     }
 
     /// Applies a shared QHC phase shift to every crystal in the lattice.
+    ///
+    /// Camino rápido (equivalencia EXACTA, sin floats): si el shift y la fase
+    /// están normalizados (componentes sub-unidad en 0..60 y no negativos),
+    /// la suma sexagesimal con acarreo q→t→s→m→d produce los mismos
+    /// componentes que `from_raw(to_raw(fase) + to_raw(shift))`, porque
+    /// `from_raw` no envuelve módulo 360° y el único carry que sube a grados
+    /// es ≤ 1 (cada sumando sub-unidad < 60). El overflow de i64 se detecta
+    /// con la misma aritmética exacta en i128 que `to_raw`. Cualquier
+    /// componente fuera de rango cae al camino lento por raw (fallback
+    /// idéntico al comportamiento original).
     pub fn apply_phase_shift(&mut self, shift: SPA) {
         if self.crystals.is_empty() {
             return;
         }
+        let s = shift.components;
+        let shift_normalized =
+            s[0] >= 0 && s[1..].iter().all(|&c| (0..60).contains(&c));
+        if !shift_normalized {
+            let shift_raw = shift.to_raw();
+            for crystal in &mut self.crystals {
+                let raw = crystal
+                    .phase
+                    .to_raw()
+                    .checked_add(shift_raw)
+                    .expect("SPA overflow en add");
+                crystal.phase = SPA::from_raw(raw);
+            }
+            return;
+        }
         let shift_raw = shift.to_raw();
         for crystal in &mut self.crystals {
-            let raw = crystal
-                .phase
-                .to_raw()
-                .checked_add(shift_raw)
-                .expect("SPA overflow en add");
-            crystal.phase = SPA::from_raw(raw);
+            let p = &mut crystal.phase.components;
+            let phase_normalized =
+                p[0] >= 0 && p[1..].iter().all(|&c| (0..60).contains(&c));
+            if !phase_normalized {
+                let raw = SPA { components: *p }
+                    .to_raw()
+                    .checked_add(shift_raw)
+                    .expect("SPA overflow en add");
+                *p = SPA::from_raw(raw).components;
+                continue;
+            }
+            // Suma base-60 con acarreo; cada columna suma < 120 ⇒ carry ∈ {0,1}.
+            let mut v = p[4] + s[4];
+            let mut carry = 0;
+            if v >= 60 {
+                v -= 60;
+                carry = 1;
+            }
+            p[4] = v;
+            v = p[3] + s[3] + carry;
+            carry = 0;
+            if v >= 60 {
+                v -= 60;
+                carry = 1;
+            }
+            p[3] = v;
+            v = p[2] + s[2] + carry;
+            carry = 0;
+            if v >= 60 {
+                v -= 60;
+                carry = 1;
+            }
+            p[2] = v;
+            v = p[1] + s[1] + carry;
+            carry = 0;
+            if v >= 60 {
+                v -= 60;
+                carry = 1;
+            }
+            p[1] = v;
+            // Grados: comprobación de overflow i64 exacta (resto < SCALE_0).
+            let degrees = p[0] as i128 + s[0] as i128 + carry as i128;
+            let rest = p[1] as i128 * SPA::SCALE_1 as i128
+                + p[2] as i128 * SPA::SCALE_2 as i128
+                + p[3] as i128 * SPA::SCALE_3 as i128
+                + p[4] as i128 * SPA::SCALE_4 as i128;
+            let raw_128 = degrees * SPA::SCALE_0 as i128 + rest;
+            if raw_128 > i64::MAX as i128 {
+                panic!("SPA overflow en add");
+            }
+            p[0] = degrees as i64;
         }
     }
 
