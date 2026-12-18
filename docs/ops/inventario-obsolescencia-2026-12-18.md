@@ -99,26 +99,55 @@
 | `.soma/` | "PROPUESTA — diseño SOMA; no refleja despliegue vigente" |
 | `quantum/` (excepto 5 módulos runtime) | "MUSEO — prototipo; solo `yatra_core.py` + resonantes van a producción (backend/Dockerfile)" |
 
-## ❓ DUDOSOS — requiere decisión de Jaime (24)
+## ❓ DUDOSOS — RESUELTO 2026-12-18 (pase de Jaime)
 
-Predominan: herramientas de negocio ajeno al core (clientes hosting, Pinguino,
-AD/mail), one-off de eBPF/Redis sin refs, y ops recientes sin refs estáticas
-(`tenant_compute_storage_*`, `configure-backend-image.sh`, `bootstrap-production-node.sh`,
-`package-frontend.sh`, `install_sentinel_tui.sh`, `sentinel_bci_sim.py`,
-`translate_md_batch.py`, `test-health-endpoints.sh`, `test-redis-failover.sh`,
-`observability-health.sh`, `observability-start.sh`, `load_sentinel_context.sh`,
-`sync_ad_mail_identities.py`, `infra-init.py`, `infra-scanner.py`,
-`inject_crystal_memories.py`, `populate_*.py`, `eliminar/listar/nuevo-cliente.sh`,
-`audit_frozen_silicon.py`, `RECOVERED_quantum_vimana_*`).
-Lista completa con motivo en la auditoría de scripts (sesión 2026-12-18).
+Auditoría con evidencia (grep de todo el repo contra compose/CI/código/docs, 2
+agentes paralelos). Resultado:
 
-## DUDOSOS de directorios
+- **🗑️ ELIMINADOS (17 scripts + 1 dir)**: `load_sentinel_context.sh`,
+  `sync_ad_mail_identities.py`, `inject_crystal_memories.py` ⚠️, `populate_client_web.py`,
+  `populate_whitelist_map.py`, `eliminar-cliente.sh`, `listar-clientes.sh`,
+  `nuevo-cliente.sh`, `audit_frozen_silicon.py`, `tenant_compute_storage_preflight.py`,
+  `tenant_compute_storage_provision.py` (lógica ya en Rust:
+  `services/deployment-orchestrator/src/storage.rs`), `configure-backend-image.sh`
+  (apuntaba a `docker-compose.fenix.yml` inexistente), `bootstrap-production-node.sh`
+  (era Alpine/OpenRC), `install_sentinel_tui.sh` (instalaba `gui/sentinel_tui.py`
+  inexistente), `translate_md_batch.py`, `test-redis-failover.sh` (Redis Sentinel ya
+  no existe), `observability-start.sh` (promtail/node-exporter ya no existen) y el
+  directorio `infrastructure/` (guacamole, 0 refs).
+  ⚠️ **`inject_crystal_memories.py` contenía una contraseña de Redis en claro** —
+  credencial pendiente de rotación (registro aquí para no perderlo).
+- **🏛️ MUSEO (2)**: `scripts/RECOVERED_quantum_vimana_orbital_ascent_sim.py` y
+  `scripts/sentinel_bci_sim.py` — encabezados añadidos (regla CAPA 2).
+- **✅ CONSERVADOS (4)**: `infra-init.py`, `infra-scanner.py` (el stream
+  `swarm:infra:log` que producen lo consumen hoy `neural-guard/src/collectors.rs` y
+  `quantum/quantum_heartbeat.py`), `test-health-endpoints.sh` (endpoints vigentes en
+  `backend/app/routers/health.py`), `package-frontend.sh`.
+- **✏️ ACTUALIZADO (1)**: `observability-health.sh` — quitados los checks muertos de
+  promtail y node-exporter; hint `docker-compose` → `docker compose`.
 
-- `infrastructure/` (guacamole+nginx fenix) — confirmar estado real del host
-- `modules/` vs `services/deployment-orchestrator/terraform/tenant-compute` — duplicado divergente; consolidar antes de decidir
-- `authelia/` — servicio per-host activo fuera del compose; confirmar en host
-- `sentinel-verifier/` — compila en CI, valioso para pentest, no desplegado; decidir si entra en staging
-- `config/` — TODO cita `config/openrc/` (no existe); `config/systemd/` duplica `systemd/`
+### DUDOSOS de directorios — resueltos
+
+- `infrastructure/` — ✅ ELIMINADO (0 refs, era Guacamole/fenix).
+- `modules/` — ✅ CONSERVADO: **corrección al inventario original**: NO es duplicado
+  divergente; es el módulo Terraform que consume
+  `services/deployment-orchestrator/terraform/tenant-compute/main.tf:6`
+  (`source = "../../../../modules/tenant-compute"`).
+- `authelia/` — ✅ CONSERVADO (servicio per-host fuera del stack; Jaime confirma).
+- `sentinel-verifier/` — ✅ CONSERVADO (crate del workspace; decisión de staging es
+  un tema de despliegue, no de limpieza).
+- `config/` — ✅ `config/systemd/` → MUSEO (README añadido; difiere del museo
+  `systemd/` raíz). El resto se conserva (operación de host: nginx, nftables,
+  profiles, `ebpf_whitelist.txt`, `docker/log-quota`).
+
+### Cierre de pendientes de Fase 3
+
+- `systemd/` — ✅ RESUELTO (museo, ver Fase 3).
+- `setup-observability-auth.sh` — ✅ RESUELTO: ya tenía encabezado MUSEO.
+- `.cbmignore` — ✅ CONSERVADO: el flujo codebase-memory sigue activo (el skill
+  `.agents/skills/sentinel-knowledge-layer/SKILL.md` referencia `code-review-graph`).
+- `README_es.md` — ✅ Sincronizado: sección "3. Pilares Tecnológicos" (3.1–3.7)
+  insertada, "5 crates" → 6, cortex :8000 → :8001.
 
 ---
 
@@ -129,6 +158,6 @@ Lista completa con motivo en la auditoría de scripts (sesión 2026-12-18).
 3. ~~Fase 2 — binarios~~ ✅ EJECUTADA (~65 MB fuera del repo; build scripts los regeneran)
 4. ~~Fase 3 — actualizaciones doc/env~~ ✅ EJECUTADA (excepto systemd/, setup-observability-auth.sh→museo, .cbmignore y sync completo README_es)
 5. ~~Fase 4 — museos~~ ✅ EJECUTADA (encabezados en guardian-alpha, quantum_cooling, bci, mycnet, .soma, quantum/)
-6. **Fase 5 — dudosos**: PENDIENTE — tras decisión de Jaime (24 ítems + systemd/)
+6. ~~Fase 5 — dudosos~~ ✅ EJECUTADA 2026-12-18 (pase de Jaime: 17 scripts + `infrastructure/` eliminados, 2 museos, 4 conservados, `observability-health.sh` actualizado, `config/systemd` → museo, `.cbmignore` conservado, README_es sincronizado)
 
 Verificación por fase: suite local (pytest/node/cargo) + smoke del stack tras cada una.

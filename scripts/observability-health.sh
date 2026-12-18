@@ -34,26 +34,9 @@ else
     echo -e "${YELLOW}⚠ STARTING${NC} (puede tardar 30s)"
 fi
 
-# Promtail
-echo -n "Checking Promtail... "
-if curl -sf http://localhost:9080/ready > /dev/null 2>&1; then
-    echo -e "${GREEN}✓ UP${NC}"
-else
-    echo -e "${YELLOW}⚠ STARTING${NC}"
-fi
-
-# Node Exporter
-echo -n "Checking Node Exporter... "
-if curl -sf http://localhost:9100/metrics | head -1 > /dev/null 2>&1; then
-    echo -e "${GREEN}✓ UP${NC}"
-    
-    # Check metrics count
-    METRICS=$(curl -s http://localhost:9100/metrics 2>/dev/null | grep -c "^node_")
-    echo "  └─ Metrics available: $METRICS"
-else
-    echo -e "${RED}✗ DOWN${NC}"
-    ERRORS=$((ERRORS + 1))
-fi
+# Promtail y Node Exporter eliminados del chequeo (2026-12-18, pase de Jaime):
+# ya no existen como servicios en docker-compose.yml (Loki recolecta vía
+# configuración propia; no hay node-exporter en el stack de 12).
 
 # Grafana
 echo -n "Checking Grafana... "
@@ -73,7 +56,6 @@ echo ""
 echo "🌐 URLs:"
 echo "  • Grafana:       http://localhost:3001"
 echo "  • Prometheus:    http://localhost:9090"
-echo "  • Node Exporter: http://localhost:9100/metrics"
 echo ""
 
 if [ $ERRORS -eq 0 ]; then
@@ -82,6 +64,6 @@ if [ $ERRORS -eq 0 ]; then
 else
     echo -e "${RED}❌ $ERRORS service(s) DOWN${NC}"
     echo ""
-    echo "Run: docker-compose logs <service>"
+    echo "Run: docker compose logs <service>"
     exit 1
 fi

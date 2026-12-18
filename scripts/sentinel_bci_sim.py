@@ -1,3 +1,6 @@
+# 🏛️ MUSEO (2026-12-18, pase de Jaime): simulador "gemelo digital S60" del prototipo BCI
+# (PTY + onda senoidal). Sin refs en el despliegue vigente; el puente activo es
+# bci/sentinel_bci_bridge.py. Conservado por regla CAPA 2 — no integrar sin decisión de diseño.
 # Autor: Jaime Novoa Sepúlveda — Todos los derechos reservados.
 # Licencia: Apache 2.0 + Cláusula No Comercial (ver LICENSE).
 # Colaboración abierta con atribución. Uso comercial PROHIBIDO sin autorización.

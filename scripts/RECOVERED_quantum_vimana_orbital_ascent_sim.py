@@ -1,3 +1,6 @@
+# 🏛️ MUSEO (2026-12-18, pase de Jaime): prototipo quantum "YATRA LOCKED" (simulación orbital
+# base-60), archivo RECUPERADO para investigación. Sin refs en el despliegue vigente.
+# Conservado por regla CAPA 2 — no ejecutar ni integrar sin decisión de diseño.
 # Autor: Jaime Novoa Sepúlveda — Todos los derechos reservados.
 # Licencia: Apache 2.0 + Cláusula No Comercial (ver LICENSE).
 # Colaboración abierta con atribución. Uso comercial PROHIBIDO sin autorización.
