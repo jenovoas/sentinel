@@ -64,6 +64,26 @@ sentinel-cortex/src/
 └── qhc_client.rs        Estado QHC
 ```
 
+## Perfil de CPU medido y semántica de /health
+
+> Ver `docs/ops/diagnostico-cortex-cpu-2026-12-18.md` para la medición completa
+> con referencias de código. Resumen para agentes (no especular de nuevo):
+
+- CPU en vivo: ~62 % de un núcleo; hilo dominante = `sentinel-crysta`
+  (CrystalRuntime). El loop **sí duerme** entre deadlines (~50 % duty); el
+  costo dominante es `apply_phase_shift`: 2 × 67.951 conversiones
+  `SPA to_raw→add→from_raw` por tick DTC de 23,9 ms (≈5,7 M conversiones/s).
+- El objetivo GAP de 5-6 % de CPU NO tiene corrida funcional demostrada
+  (vault doc 27, sección "Procedencia del objetivo de CPU").
+- `/health` publica dos registros sin ocultar ninguno:
+  - `coherence` (top-level, raw) = coherencia **bio** del PortalDetector
+    (0..12.960.000; en vivo ≈72 %).
+  - `lattice_coherence_percent`, `dual_lane_portal_open`, `bio_portal_open`,
+    `lattice_portal_open` = estado honesto del bio-resonador y del portal
+    (0 y cerrado sin eBPF).
+- `/metrics` no expone portal/coherencia (solo energía, retención y
+  amplitudes/fases por nodo) — Prometheus no puede alertar el portal hoy.
+
 ## Verificación local
 
 ```bash
