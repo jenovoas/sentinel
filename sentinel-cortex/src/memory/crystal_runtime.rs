@@ -134,6 +134,18 @@ pub struct CrystalRuntime {
     shm_sync_count: u64,
     last_shm_sync_unix_ms: u64,
     snapshot_path: PathBuf,
+    /// Shift de fase QHC acumulado pendiente de materializar en ambos carriles.
+    ///
+    /// El shift es común a los 67.951 nodos y a ambas lanes, así que en lugar de
+    /// reconvertir el SPA de cada nodo en cada tick DTC (2 × 67.951
+    /// conversiones to_raw→add→from_raw por tick), se acumula aquí en O(1) y se
+    /// materializa (misma aritmética exacta) solo en los puntos que leen o
+    /// escriben fase: `step()`, `sync_shm()` por drift, `phase_align()`,
+    /// `persist()` y el minuto de fase del nodo publicado como semilla.
+    /// Equivalencia exacta: `to_raw(from_raw(x)) == x`, por lo que aplicar el
+    /// shift en un solo paso desde el raw acumulado produce los mismos
+    /// componentes que aplicarlo tick a tick.
+    pending_shift_raw: i64,
 }
 
 impl CrystalRuntime {
@@ -207,6 +219,7 @@ impl CrystalRuntime {
             shm_sync_count: 0,
             last_shm_sync_unix_ms: 0,
             snapshot_path,
+            pending_shift_raw: 0,
         };
         runtime.sync_shm()?;
         Ok(runtime)
@@ -260,8 +273,12 @@ impl CrystalRuntime {
         self.last_tick_interval_ns = self.qhc.get_tick_interval_ns(self.qhc_tick);
 
         let shift = self.qhc.apply_modulation(SPA::zero(), self.qhc_tick);
-        self.lane_a.apply_phase_shift(shift);
-        self.lane_b.apply_phase_shift(shift);
+        // Shift diferido: se acumula en O(1) y se materializa en los puntos de
+        // lectura de fase (ver `materialize_pending_phase_shift`).
+        self.pending_shift_raw = self
+            .pending_shift_raw
+            .checked_add(shift.to_raw())
+            .expect("SPA overflow en add");
 
         // Publish each YHWH phase through MycNet's existing SHM ring. At the
         // 68-tick correction boundary, publish both lanes and their corrected
@@ -270,6 +287,7 @@ impl CrystalRuntime {
         self.publish_fractal_seed(true, center);
         if self.last_drift_correction_ns > 0 {
             self.publish_fractal_seed(false, center);
+            self.materialize_pending_phase_shift();
             self.sync_shm()?;
         }
 
@@ -342,6 +360,19 @@ impl CrystalRuntime {
         let Some(crystal) = lane.crystals.get(index) else {
             return;
         };
+        // Minuto de fase CON el shift QHC pendiente incluido, sin materializar
+        // la malla: from_raw(raw_fase + shift_acumulado) reproduce exactamente
+        // los componentes que produciría el shift aplicado tick a tick
+        // (to_raw(from_raw(x)) == x).
+        let pending = self.pending_shift_raw;
+        let phase_minute = {
+            let raw_total = crystal
+                .phase
+                .to_raw()
+                .checked_add(pending)
+                .expect("SPA overflow en add");
+            SPA::from_raw(raw_total).components[1].rem_euclid(60)
+        };
         // Truncamiento intencional (wrapping) a 32 bits, hecho explícito con máscara.
         let head_lo = u32::try_from(self.fractal_seed_head & u64::from(u32::MAX)).unwrap_or(0);
         let index_lo = u32::try_from(index & 0xFFFF_FFFF).unwrap_or(0);
@@ -356,7 +387,7 @@ impl CrystalRuntime {
         bytes[8..12].copy_from_slice(&r.to_le_bytes());
         bytes[12..16].copy_from_slice(&s.to_le_bytes());
         bytes[16..24].copy_from_slice(&crystal.amplitude.to_raw().to_le_bytes());
-        bytes[24] = u8::try_from(crystal.phase.components[1].rem_euclid(60)).unwrap_or(0);
+        bytes[24] = u8::try_from(phase_minute).unwrap_or(0);
         bytes[25] = self.last_phase_modulation;
         bytes[26..28].copy_from_slice(&1_u16.to_le_bytes());
         let crc = crc16_ccitt(&bytes[..28]);
@@ -379,21 +410,26 @@ impl CrystalRuntime {
     /// Applies the S60PID non-Markovian cross-lane correction, advances both
     /// crystal meshes, then publishes both exact repr(C) arrays to POSIX SHM.
     pub fn step(&mut self) -> Result<(), String> {
-        let amplitudes_a = self.lane_a.get_amplitudes();
-        let amplitudes_b = self.lane_b.get_amplitudes();
+        // La física (oscillate/PID/coupling) lee componentes de fase: primero
+        // materializa el shift QHC acumulado (exacto, ver doc del campo).
+        self.materialize_pending_phase_shift();
         let energy_a = self.lane_a.total_energy().to_raw();
         let energy_b = self.lane_b.total_energy().to_raw();
 
+        // Solo se leen las muestras con stride (PID_HISTORY_TICKS): acceso
+        // directo a crystals en vez de copiar las 67.951 amplitudes por carril
+        // (get_amplitude() == campo amplitude, mismos valores exactos).
+        let stride = (self.node_count() / PID_HISTORY_TICKS).max(1);
         let mut errors_a = Vec::with_capacity(PID_HISTORY_TICKS);
         let mut errors_b = Vec::with_capacity(PID_HISTORY_TICKS);
-        let stride = (self.node_count() / PID_HISTORY_TICKS).max(1);
         for index in (0..self.node_count())
             .step_by(stride)
             .take(PID_HISTORY_TICKS)
         {
-            let delta = amplitudes_b[index]
+            let delta = self.lane_b.crystals[index]
+                .amplitude
                 .to_raw()
-                .saturating_sub(amplitudes_a[index].to_raw());
+                .saturating_sub(self.lane_a.crystals[index].amplitude.to_raw());
             errors_a.push(delta);
             errors_b.push(delta.saturating_neg());
         }
@@ -448,7 +484,22 @@ impl CrystalRuntime {
         }
     }
 
+    /// Materializa el shift QHC acumulado en ambos carriles con la misma
+    /// aritmética exacta del camino anterior (from_raw(to_raw + shift)).
+    /// Puntos de llamada: todo lector o escritor de componentes de fase
+    /// (`step`, `sync_shm`, `phase_align`, `persist`, `reset`).
+    fn materialize_pending_phase_shift(&mut self) {
+        if self.pending_shift_raw == 0 {
+            return;
+        }
+        let shift = SPA::from_raw(self.pending_shift_raw);
+        self.lane_a.apply_phase_shift(shift);
+        self.lane_b.apply_phase_shift(shift);
+        self.pending_shift_raw = 0;
+    }
+
     fn sync_shm(&mut self) -> Result<(), String> {
+        self.materialize_pending_phase_shift();
         if let Some(buffer) = self.shm_a.as_mut() {
             self.lane_a.sync_to_shm(buffer)?;
         }
@@ -463,6 +514,8 @@ impl CrystalRuntime {
     }
 
     pub fn persist(&mut self) -> Result<(), String> {
+        // El snapshot guarda phase_raw por nodo: materializa antes de serializar.
+        self.materialize_pending_phase_shift();
         let snapshot = CrystalSnapshot {
             version: SNAPSHOT_VERSION,
             node_count: self.node_count(),
@@ -581,6 +634,8 @@ impl CrystalRuntime {
 
     /// Re-alineacion de fases de las mallas con la modulacion del QHC.
     pub fn phase_align(&mut self) -> Result<(), String> {
+        // Lee y reescribe componentes de fase: materializa el shift pendiente.
+        self.materialize_pending_phase_shift();
         let qhc = &self.qhc;
         let tick = self.qhc_tick;
         for crystal in self.lane_a.crystals.iter_mut() {
@@ -605,6 +660,9 @@ impl CrystalRuntime {
         self.pid_a.reset_internal();
         self.pid_b.reset_internal();
         self.qhc_tick = 0;
+        // El reset pisa las fases: el shift pendiente se descarta (igual que en
+        // el camino anterior, donde el reset sobrescribía los shifts aplicados).
+        self.pending_shift_raw = 0;
         let _ = self.sync_shm();
     }
 }
@@ -1016,5 +1074,64 @@ mod tests {
             PID_HISTORY_TICKS
         );
         assert!(!status.shm_active);
+    }
+
+    /// El shift QHC diferido (acumulado en `pending_shift_raw`) produce EXACTAMENTE
+    /// los mismos componentes de fase que materializarlo tick a tick: misma
+    /// secuencia de ticks, steps periódicos, un phase_align y resets de PID.
+    #[test]
+    fn shift_diferido_equivalente_a_materializacion_por_tick() {
+        let nodes = 5;
+        let mut deferred = CrystalRuntime::in_memory(nodes);
+        let mut eager = CrystalRuntime::in_memory(nodes);
+        for runtime in [&mut deferred, &mut eager] {
+            for lane in [&mut runtime.lane_a, &mut runtime.lane_b] {
+                for (index, crystal) in lane.crystals.iter_mut().enumerate() {
+                    crystal.amplitude = SPA::from_raw((index as i64 + 1) * 1_000);
+                    crystal.phase = SPA::from_raw((index as i64 + 3) * SPA::SCALE_1);
+                }
+            }
+        }
+
+        for tick in 1..=200_u64 {
+            deferred.tick_dtc().unwrap();
+            eager.tick_dtc().unwrap();
+            eager.materialize_pending_phase_shift(); // referencia: eager por tick
+            if tick % 10 == 0 {
+                deferred.step().unwrap();
+                eager.step().unwrap();
+            }
+            if tick == 50 {
+                deferred.phase_align().unwrap();
+                eager.phase_align().unwrap();
+            }
+            if tick == 100 {
+                deferred.entropy_reset();
+                eager.entropy_reset();
+            }
+        }
+        deferred.materialize_pending_phase_shift();
+
+        assert_eq!(
+            raw_lane_state(&deferred.lane_a),
+            raw_lane_state(&eager.lane_a),
+            "lane_a: el shift diferido debe ser bit a bit equivalente"
+        );
+        assert_eq!(
+            raw_lane_state(&deferred.lane_b),
+            raw_lane_state(&eager.lane_b),
+            "lane_b: el shift diferido debe ser bit a bit equivalente"
+        );
+        // El shift QHC efectivamente acumuló (el test no es un no-op).
+        assert_ne!(raw_lane_state(&eager.lane_a), {
+            let mut r = CrystalRuntime::in_memory(nodes);
+            for lane in [&mut r.lane_a] {
+                for (index, crystal) in lane.crystals.iter_mut().enumerate() {
+                    crystal.amplitude = SPA::from_raw((index as i64 + 1) * 1_000);
+                    crystal.phase = SPA::from_raw((index as i64 + 3) * SPA::SCALE_1);
+                }
+            }
+            raw_lane_state(&r.lane_a)
+        });
     }
 }

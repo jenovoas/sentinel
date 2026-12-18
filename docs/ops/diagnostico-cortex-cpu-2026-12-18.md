@@ -100,6 +100,25 @@ No se tocó QHC, gate, ni cadencia DTC. El costo restante es la física SPA por
 nodo (`oscillate`/`sin` Taylor, ~596 ns/nodo/step) y el ancho de banda de SHM —
 inherente al drive continuo implementado.
 
+### Ronda 2 (2026-12-18, mismo día): shift QHC diferido en CrystalRuntime
+
+`sentinel-cortex/src/memory/crystal_runtime.rs`: el `apply_phase_shift` por
+tick se **difiere**: `pending_shift_raw: i64` acumula O(1) por tick y la
+materialización exacta ocurre solo en `sync_shm()`, `step()`, `phase_align()`,
+`persist()` y `reset()` (que limpia el pending). `publish_fractal_seed` computa
+el minuto de fase con el pending sin materializar; `dual_lane_portal_open()` no
+cambia (la diferencia de fases es invariante al shift común). `step()` además
+ya no copia `get_amplitudes()` completa (acceso directo a las 68 muestras con
+stride). Equivalencia bit a bit probada en
+`shift_diferido_equivalente_a_materializacion_por_tick` (200 ticks + steps +
+phase_align + entropy_reset vs eager por tick). Suite completa: 381 passed.
+
+**Resultado medido en el contenedor reconstruido (ventana de 60 s):
+52 % → 29 % de un núcleo (−23 puntos, −44 % relativo; acumulado 61-62 % →
+29 %, −53 % relativo).** Cadencia DTC verificada post-reinicio: 42 Hz
+(respiración intacta). Gauges `/metrics` y smoke OK. El costo restante es la
+física SPA por nodo y el ancho de banda de SHM materializado en cada sync.
+
 ## Qué NO se hizo (por regla CAPA 2 y porque el código manda)
 
 - No se tocó la respiración QHC, el gate, ni la cadencia DTC.
