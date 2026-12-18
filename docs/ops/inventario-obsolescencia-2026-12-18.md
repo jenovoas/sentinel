@@ -116,7 +116,8 @@ agentes paralelos). Resultado:
   no existe), `observability-start.sh` (promtail/node-exporter ya no existen) y el
   directorio `infrastructure/` (guacamole, 0 refs).
   ⚠️ **`inject_crystal_memories.py` contenía una contraseña de Redis en claro** —
-  credencial pendiente de rotación (registro aquí para no perderlo).
+  confirmado por Jaime 2026-12-18: credencial vieja, ya rotada varias veces. Caso
+  cerrado; no requiere acción.
 - **🏛️ MUSEO (2)**: `scripts/RECOVERED_quantum_vimana_orbital_ascent_sim.py` y
   `scripts/sentinel_bci_sim.py` — encabezados añadidos (regla CAPA 2).
 - **✅ CONSERVADOS (4)**: `infra-init.py`, `infra-scanner.py` (el stream
