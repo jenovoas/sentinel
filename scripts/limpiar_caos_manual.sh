@@ -1,1 +1,0 @@
-# rm docs/ARCHITECTURE.md

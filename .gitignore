@@ -50,3 +50,7 @@ authelia/config/notifications.txt
 .env.*
 !.env.example
 !.env.staging.example
+
+# Datos runtime de host-metrics (no versionar; almacenamiento de datos, no git)
+service-operation/monitoring/host-metrics/data/*.csv
+service-operation/monitoring/host-metrics/data/*.json
