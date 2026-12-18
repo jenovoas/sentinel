@@ -84,7 +84,7 @@
 | `observability/README.md` | retención 90d → 15d (dev); Promtail EOL → Alloy |
 | `sentinel-cortex/README.md` | describe diseño antiguo (colector n8n); reescribir al rol actual |
 | `n8n/README.md` + guía | URL/Authelia reales; quitar podman-compose y contraseña hardcodeada |
-| `systemd/` (11 unidades) | TODO declara la era systemd histórica (fenix = OpenRC/Alpine); decidir: migrar a OpenRC o archivar |
+| `systemd/` (11 unidades) | ✅ RESUELTO 2026-12-18 (Jaime): era Alpine/OpenRC vive en rama `alpine_fenix`; vigente es Docker Compose → archivado como museo |
 | `scripts/setup-observability-auth.sh` | htpasswd/nginx ya no aplica (LDAP/AD) — mover a museo o eliminar |
 | `.cbmignore` | confirmar si el flujo codebase-memory sigue activo |
 
