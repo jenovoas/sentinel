@@ -14,8 +14,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 RUN groupadd --system sentinel-api && useradd --system --gid sentinel-api \
     --no-create-home --shell /usr/sbin/nologin sentinel-api
 
-# Build context is the repository root so the image includes the shared
-# quantum package imported by the FastAPI application.
+# Build context is the repository root so the image includes the runtime
+# quantum modules (S60/YATRA + resonant architecture) used by the FastAPI app.
+# The rest of quantum/ is prototype material and must NOT ship in the image.
 COPY backend/requirements.txt ./requirements.txt
 
 # Install Python dependencies
@@ -23,7 +24,8 @@ RUN pip install --no-cache-dir -r requirements.txt
 
 # Copy application code
 COPY backend/app/ ./app/
-COPY quantum/ ./quantum/
+COPY quantum/__init__.py quantum/yatra_core.py quantum/time_crystal_clock.py \
+     quantum/quantum_superradiance_emitter.py quantum/quantum_audio_beacon.py ./quantum/
 COPY backend/app/me60os_core.so ./quantum/me60os_core.so
 
 # Copy Alembic migrations
