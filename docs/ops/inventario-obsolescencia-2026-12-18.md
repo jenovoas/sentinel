@@ -124,11 +124,11 @@ Lista completa con motivo en la auditoría de scripts (sesión 2026-12-18).
 
 ## Plan de ejecución propuesto (por fases, con commit por fase)
 
-1. **Fase 0 — críticos**: `.env.example` + `ebpf.yml` (arregla ejecución y CI)
-2. **Fase 1 — eliminaciones seguras**: scripts ELIMINAR + raíz + duplicados + `redis/` (~56 MB)
-3. **Fase 2 — binarios**: retirar `.so`/`.bin` committeados → gitignore + CI/release (requiere tocar build scripts)
-4. **Fase 3 — actualizaciones doc/env**: tabla ACTUALIZAR
-5. **Fase 4 — museos**: encabezados de etiquetado
-6. **Fase 5 — dudosos**: tras decisión de Jaime
+1. ~~Fase 0 — críticos~~ ✅ EJECUTADA 2026-12-18 (`2e5fd635`)
+2. ~~Fase 1 — eliminaciones seguras~~ ✅ EJECUTADA (`344d963f`; kill_board.json rescatado; host-metrics a gitignore; vmlinux.h de guardian-alpha se conserva: difiere del de ebpf/)
+3. ~~Fase 2 — binarios~~ ✅ EJECUTADA (~65 MB fuera del repo; build scripts los regeneran)
+4. ~~Fase 3 — actualizaciones doc/env~~ ✅ EJECUTADA (excepto systemd/, setup-observability-auth.sh→museo, .cbmignore y sync completo README_es)
+5. ~~Fase 4 — museos~~ ✅ EJECUTADA (encabezados en guardian-alpha, quantum_cooling, bci, mycnet, .soma, quantum/)
+6. **Fase 5 — dudosos**: PENDIENTE — tras decisión de Jaime (24 ítems + systemd/)
 
 Verificación por fase: suite local (pytest/node/cargo) + smoke del stack tras cada una.
