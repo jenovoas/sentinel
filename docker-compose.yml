@@ -52,7 +52,6 @@ services:
       CELERY_RESULT_BACKEND: redis://:${REDIS_PASSWORD}@redis:6379/0
       SECRET_KEY: ${SECRET_KEY}
       SENTINEL_JWT_SECRET: ${SENTINEL_JWT_SECRET}
-      JWT_SECRET: ${JWT_SECRET}
       ALGORITHM: ${ALGORITHM:-HS256}
       JWT_ISSUER: ${JWT_ISSUER:-sentinel-auth}
       JWT_AUDIENCE: ${JWT_AUDIENCE:-sentinel-cortex}
