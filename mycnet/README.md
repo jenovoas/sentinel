@@ -1,3 +1,7 @@
+> 📐 **PROPUESTA — no vigente** (etiquetado 2026-12-18)
+> Plan de malla bio-inspirada. En el despliegue vigente
+> `MYCNET_STREAM_URL=disabled`. No borrar: propuesta de diseño activa.
+
 # MycNet: Red Mesh Bio-Inspirada con Extensiones Sentinel
 
 **Fecha:** 2026-01-14  

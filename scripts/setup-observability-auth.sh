@@ -1,5 +1,9 @@
 #!/bin/bash
 # Setup Observability Authentication
+#
+# 🏛️ MUSEO (2026-12-18): autenticación htpasswd/nginx de era anterior.
+# El despliegue vigente usa LDAP/AD + JWT; este script ya no aplica.
+# Conservado por regla CAPA 2.
 # Generates .htpasswd files for Prometheus and Loki
 
 set -e

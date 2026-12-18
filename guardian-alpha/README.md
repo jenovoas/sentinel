@@ -1,3 +1,9 @@
+> 🏛️ **REGISTRO HISTÓRICO — MUSEO** (etiquetado 2026-12-18, inventario de obsolescencia)
+> Investigación BCI+eBPF 2025-12/2026-01. NO forma parte del despliegue vigente:
+> el LSM vivo está en `ebpf/`. Se conserva por regla CAPA 2 (módulos de estudio
+> no se eliminan). Nota: `vmlinux.h` de este directorio difiere del de `ebpf/`
+> (headers de su era) — no borrar como "duplicado".
+
 # Quantum-AI BCI Integration - Quick Start Guide
 
 **Status**: ✅ OPERATIONAL  
