@@ -77,6 +77,29 @@ amplitudes/fases por nodo), por lo que Prometheus no puede alertar sobre el
 estado del portal. Exponerlo sería una adición de observabilidad pendiente de
 decisión.
 
+## Optimización aplicada (2026-12-18, aprobada por Jaime) y resultado medido
+
+Cambios de rendimiento puro con semántica EXACTA (commits posteriores a este
+diagnóstico; equivalencia validada por 6 tests contra la referencia
+`from_raw(to_raw+to_raw)`):
+
+1. `apply_phase_shift` (me-60os-core): camino rápido por componentes con
+   acarreo cuando shift y fase están normalizados; fallback por raw en caso
+   contrario. Bench release: 1,13 ms → 0,93 ms/call. El costo real resultó ser
+   ancho de banda de memoria (13 MB/carril/tick), no las conversiones.
+2. `step()` (me-60os-core): vecinos hexagonales en array de stack en vez de
+   `Vec::with_capacity(6)` por nodo (−136k allocs/step). Bench: 40,5 → 37,0 ms.
+3. `/metrics` (sentinel-cortex): gauges nuevos `sentinel_portal_open{lane}`,
+   `sentinel_bio_coherence_raw`, `sentinel_bio_resonator_coherence_percent`,
+   `sentinel_scheduler_tasks_*` — enteros puros, sin f64.
+
+**Resultado medido en el contenedor reconstruido (dos ventanas de 60 s):
+61-62 % → 52 % de un núcleo (−10 puntos, −16 % relativo).** Cadencia QHC
+verificada post-reinicio: 1.259 ticks/30 s ≈ 41,97 Hz (respiración intacta).
+No se tocó QHC, gate, ni cadencia DTC. El costo restante es la física SPA por
+nodo (`oscillate`/`sin` Taylor, ~596 ns/nodo/step) y el ancho de banda de SHM —
+inherente al drive continuo implementado.
+
 ## Qué NO se hizo (por regla CAPA 2 y porque el código manda)
 
 - No se tocó la respiración QHC, el gate, ni la cadencia DTC.

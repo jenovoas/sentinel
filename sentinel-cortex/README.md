@@ -69,10 +69,10 @@ sentinel-cortex/src/
 > Ver `docs/ops/diagnostico-cortex-cpu-2026-12-18.md` para la medición completa
 > con referencias de código. Resumen para agentes (no especular de nuevo):
 
-- CPU en vivo: ~62 % de un núcleo; hilo dominante = `sentinel-crysta`
-  (CrystalRuntime). El loop **sí duerme** entre deadlines (~50 % duty); el
-  costo dominante es `apply_phase_shift`: 2 × 67.951 conversiones
-  `SPA to_raw→add→from_raw` por tick DTC de 23,9 ms (≈5,7 M conversiones/s).
+- CPU en vivo: **52 %** de un núcleo tras la optimización del 2026-12-18
+  (antes 61-62 %); hilo dominante = `sentinel-crysta` (CrystalRuntime). El loop
+  **sí duerme** entre deadlines (~50 % duty); el costo restante es la física
+  SPA por nodo (`oscillate`/`sin` Taylor) y el ancho de banda de SHM.
 - El objetivo GAP de 5-6 % de CPU NO tiene corrida funcional demostrada
   (vault doc 27, sección "Procedencia del objetivo de CPU").
 - `/health` publica dos registros sin ocultar ninguno:
