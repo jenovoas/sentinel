@@ -54,3 +54,9 @@ authelia/config/notifications.txt
 # Datos runtime de host-metrics (no versionar; almacenamiento de datos, no git)
 service-operation/monitoring/host-metrics/data/*.csv
 service-operation/monitoring/host-metrics/data/*.json
+
+# Artefactos nativos generados por build scripts / CI (no versionar)
+quantum/*.so
+backend/app/*.so
+sentinel-cortex/*.bin
+services/neural-guard/*.bin
