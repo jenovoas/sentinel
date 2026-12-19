@@ -126,6 +126,10 @@ class AsyncDatabaseSession:
 async def init_db() -> None:
     """Initialize database on application startup."""
     try:
+        if settings.db_schema_managed_by_migrations:
+            await test_connection()
+            print("✅ Database schema is managed by Alembic")
+            return
         # Enable extensions
         async with AsyncSessionLocal() as session:
             try:

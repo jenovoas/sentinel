@@ -80,6 +80,10 @@ class Settings(BaseSettings):
     ldap_tls_ca_file: str = os.getenv("LDAP_TLS_CA_FILE", "")
     ldap_tls_servername: str = os.getenv("LDAP_TLS_SERVERNAME", "")
     sentinel_admin_group_dn: str = os.getenv("SENTINEL_ADMIN_GROUP_DN", "")
+    local_auth_enabled: bool = os.getenv("LOCAL_AUTH_ENABLED", "false").casefold() == "true"
+    db_schema_managed_by_migrations: bool = (
+        os.getenv("DB_SCHEMA_MANAGED_BY_MIGRATIONS", "false").casefold() == "true"
+    )
     
     def __init__(self, **data):
         super().__init__(**data)
@@ -91,6 +95,8 @@ class Settings(BaseSettings):
         default_key = "your-secret-key-change-in-production-min-32-chars-xyz123"
         default_telemetry_token = "sentinel-internal-ebpf-key-2025"
         if self.environment in {"production", "staging"}:
+            if self.local_auth_enabled:
+                raise ValueError("Local password authentication is restricted to non-production environments.")
             if self.secret_key == default_key:
                 raise ValueError(
                     "❌ CRITICAL SECURITY ERROR: Default SECRET_KEY detected in production! "

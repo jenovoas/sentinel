@@ -1,11 +1,13 @@
 from fastapi import APIRouter, Depends, Form, HTTPException, status
 from fastapi.security import OAuth2PasswordRequestForm
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_db
 from app.models.organization import Organization
 from app.models.user import User
+from app.auth_utils import verify_password
+from app.config import get_settings
 from app.schemas.auth import Token
 from app.security.auth import (
     create_access_token,
@@ -31,6 +33,28 @@ async def login_for_access_token(
     organization = organization_result.scalars().first()
     if organization is None or not organization.is_active:
         raise _login_failed()
+
+    settings = get_settings()
+    if settings.local_auth_enabled:
+        await set_tenant_context(db, organization.id)
+        result = await db.execute(
+            select(User).where(
+                User.organization_id == organization.id,
+                or_(
+                    func.lower(User.email) == form_data.username.casefold(),
+                    func.lower(User.username) == form_data.username.casefold(),
+                ),
+            )
+        )
+        user = result.scalars().first()
+        if (
+            user is None
+            or not user.is_active
+            or not user.password_hash
+            or not verify_password(form_data.password, user.password_hash)
+        ):
+            raise _login_failed()
+        return {"access_token": create_access_token(user), "token_type": "bearer"}
 
     try:
         directory_user = await authenticate_directory_user(

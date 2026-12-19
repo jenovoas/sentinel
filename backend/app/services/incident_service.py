@@ -9,6 +9,7 @@ Investigation, Resolution, and Closure.
 from quantum.yatra_core import S60, PI_S60 # YATRA AUTO-INJECT
 from datetime import datetime, timezone, timedelta
 from typing import Optional, List, Dict, Any
+from uuid import UUID, uuid4
 from sqlalchemy import select, func, and_, or_
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
@@ -80,8 +81,8 @@ class IncidentService:
     async def create_incident(
         self,
         incident_data: IncidentCreate,
-        tenant_id: int,
-        user_id: int,
+        tenant_id: UUID,
+        user_id: UUID,
         user_email: str
     ) -> Incident:
         """
@@ -133,10 +134,8 @@ class IncidentService:
             notes=f"Incident created with priority {priority.value}"
         )
         
-        await self.db.commit()
-        await self.db.refresh(incident)
-        
-        return incident
+        await self.db.flush()
+        return await self.get_incident(incident.id, tenant_id, include_audit=True)
 
     # ========================================================================
     # ITIL PRACTICE: CATEGORIZATION & PRIORITIZATION
@@ -153,9 +152,10 @@ class IncidentService:
     async def assign_incident(
         self,
         incident_id: int,
+        tenant_id: UUID,
         assigned_to: Optional[int],
         assigned_team: Optional[str],
-        user_id: int,
+        user_id: UUID,
         user_email: str,
         notes: Optional[str] = None
     ) -> Incident:
@@ -165,7 +165,7 @@ class IncidentService:
         Updates status to ASSIGNED if currently NEW.
         Records response time if first assignment.
         """
-        incident = await self._get_incident_by_id(incident_id)
+        incident = await self._get_incident_by_id(incident_id, tenant_id)
         
         # Update assignment
         old_assigned_to = incident.assigned_to
@@ -194,10 +194,8 @@ class IncidentService:
             notes=notes
         )
         
-        await self.db.commit()
-        await self.db.refresh(incident)
-        
-        return incident
+        await self.db.flush()
+        return await self.get_incident(incident.id, tenant_id, include_audit=True)
 
     # ========================================================================
     # ITIL PRACTICE: RESOLUTION & RECOVERY
@@ -206,9 +204,10 @@ class IncidentService:
     async def resolve_incident(
         self,
         incident_id: int,
+        tenant_id: UUID,
         resolution_notes: str,
         root_cause: Optional[str],
-        user_id: int,
+        user_id: UUID,
         user_email: str
     ) -> Incident:
         """
@@ -217,7 +216,7 @@ class IncidentService:
         Records resolution time.
         Updates status to RESOLVED.
         """
-        incident = await self._get_incident_by_id(incident_id)
+        incident = await self._get_incident_by_id(incident_id, tenant_id)
         
         incident.status = IncidentStatusEnum.RESOLVED
         incident.resolution_notes = resolution_notes
@@ -236,10 +235,8 @@ class IncidentService:
             notes=resolution_notes[:500]  # Truncate for audit log
         )
         
-        await self.db.commit()
-        await self.db.refresh(incident)
-        
-        return incident
+        await self.db.flush()
+        return await self.get_incident(incident.id, tenant_id, include_audit=True)
 
     # ========================================================================
     # ITIL PRACTICE: INCIDENT CLOSURE
@@ -248,7 +245,8 @@ class IncidentService:
     async def close_incident(
         self,
         incident_id: int,
-        user_id: int,
+        tenant_id: UUID,
+        user_id: UUID,
         user_email: str,
         closure_notes: Optional[str] = None
     ) -> Incident:
@@ -259,7 +257,7 @@ class IncidentService:
         Records closure time.
         Generates post-mortem.
         """
-        incident = await self._get_incident_by_id(incident_id)
+        incident = await self._get_incident_by_id(incident_id, tenant_id)
         
         # Validate incident is resolved
         if incident.status != IncidentStatusEnum.RESOLVED:
@@ -283,29 +281,31 @@ class IncidentService:
             notes=closure_notes
         )
         
-        await self.db.commit()
-        await self.db.refresh(incident)
-        
-        return incident
+        await self.db.flush()
+        return await self.get_incident(incident.id, tenant_id, include_audit=True)
 
     # ========================================================================
     # QUERY OPERATIONS
     # ========================================================================
 
-    async def get_incident(self, incident_id: int, include_audit: bool = False) -> Incident:
+    async def get_incident(
+        self, incident_id: int, tenant_id: UUID, include_audit: bool = False
+    ) -> Incident:
         """Get incident by ID with optional audit logs."""
         query = select(Incident).where(
             and_(
                 Incident.id == incident_id,
+                Incident.tenant_id == tenant_id,
                 Incident.is_deleted == False
             )
         )
         
-        if include_audit:
-            query = query.options(
-                selectinload(Incident.audit_logs),
-                selectinload(Incident.attachments)
-            )
+        # Response schemas read these optional relationships; load them here
+        # inside the async session even when callers omit the audit flag.
+        query = query.options(
+            selectinload(Incident.audit_logs),
+            selectinload(Incident.attachments)
+        )
         
         result = await self.db.execute(query)
         incident = result.scalar_one_or_none()
@@ -317,7 +317,7 @@ class IncidentService:
 
     async def list_incidents(
         self,
-        tenant_id: int,
+        tenant_id: UUID,
         filters: IncidentFilters
     ) -> tuple[List[Incident], int]:
         """List incidents with filtering and pagination."""
@@ -380,7 +380,7 @@ class IncidentService:
         
         return list(incidents), total
 
-    async def get_statistics(self, tenant_id: int) -> IncidentStats:
+    async def get_statistics(self, tenant_id: UUID) -> IncidentStats:
         """Get incident statistics for dashboard."""
         # Base query
         base_query = select(Incident).where(
@@ -476,12 +476,13 @@ class IncidentService:
     # HELPER METHODS
     # ========================================================================
 
-    async def _get_incident_by_id(self, incident_id: int) -> Incident:
+    async def _get_incident_by_id(self, incident_id: int, tenant_id: UUID) -> Incident:
         """Get incident by ID (internal use)."""
         result = await self.db.execute(
             select(Incident).where(
                 and_(
                     Incident.id == incident_id,
+                    Incident.tenant_id == tenant_id,
                     Incident.is_deleted == False
                 )
             )
@@ -494,25 +495,14 @@ class IncidentService:
         return incident
 
     async def _generate_incident_id(self) -> str:
-        """Generate unique incident ID (format: INC-YYYYMMDD-XXXXX)."""
+        """Generate a unique incident ID without reading other tenants' rows."""
         today = datetime.now(timezone.utc).strftime("%Y%m%d")
-        
-        # Get count of incidents created today
-        result = await self.db.execute(
-            select(func.count()).where(
-                Incident.incident_id.like(f"INC-{today}-%")
-            )
-        )
-        count = result.scalar()
-        
-        # Generate ID
-        sequence = str(count + 1).zfill(5)
-        return f"INC-{today}-{sequence}"
+        return f"INC-{today}-{uuid4()}"
 
     async def _create_audit_log(
         self,
         incident_id: int,
-        user_id: int,
+        user_id: UUID,
         user_email: str,
         action: str,
         field_changed: Optional[str] = None,

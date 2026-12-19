@@ -56,10 +56,7 @@ async def get_incident_statistics(
     
     Returns counts by status, priority, category, and SLA metrics.
     """
-    # TODO: Get tenant_id from current_user
-    tenant_id = 1  # Placeholder
-    
-    stats = await service.get_statistics(tenant_id)
+    stats = await service.get_statistics(current_user.organization_id)
     return stats
 
 
@@ -95,9 +92,6 @@ async def list_incidents(
     - sort_by: Field to sort by (created_at, priority, status, etc.)
     - sort_order: asc or desc
     """
-    # TODO: Get tenant_id from current_user
-    tenant_id = 1  # Placeholder
-    
     # Build filters
     filters = IncidentFilters(
         status=status,
@@ -112,7 +106,7 @@ async def list_incidents(
     )
     
     # Get incidents
-    incidents, total = await service.list_incidents(tenant_id, filters)
+    incidents, total = await service.list_incidents(current_user.organization_id, filters)
     
     # Calculate total pages
     total_pages = (total + page_size - 1) // page_size
@@ -138,12 +132,9 @@ async def create_incident(
     Priority is auto-calculated from impact × urgency matrix.
     SLA targets are auto-assigned based on priority.
     """
-    # TODO: Get tenant_id from current_user
-    tenant_id = 1  # Placeholder
-    
     incident = await service.create_incident(
         incident_data=incident_data,
-        tenant_id=tenant_id,
+        tenant_id=current_user.organization_id,
         user_id=current_user.id,
         user_email=current_user.email
     )
@@ -164,7 +155,11 @@ async def get_incident(
     Optionally include audit logs and attachments.
     """
     try:
-        incident = await service.get_incident(incident_id, include_audit=include_audit)
+        incident = await service.get_incident(
+            incident_id,
+            tenant_id=current_user.organization_id,
+            include_audit=include_audit,
+        )
         return IncidentResponse.model_validate(incident)
     except ValueError as e:
         raise HTTPException(status_code=404, detail=str(e))
@@ -202,6 +197,7 @@ async def assign_incident(
     try:
         incident = await service.assign_incident(
             incident_id=incident_id,
+            tenant_id=current_user.organization_id,
             assigned_to=assignment.assigned_to,
             assigned_team=assignment.assigned_team,
             user_id=current_user.id,
@@ -229,6 +225,7 @@ async def resolve_incident(
     try:
         incident = await service.resolve_incident(
             incident_id=incident_id,
+            tenant_id=current_user.organization_id,
             resolution_notes=resolution.resolution_notes,
             root_cause=resolution.root_cause,
             user_id=current_user.id,
@@ -256,6 +253,7 @@ async def close_incident(
     try:
         incident = await service.close_incident(
             incident_id=incident_id,
+            tenant_id=current_user.organization_id,
             user_id=current_user.id,
             user_email=current_user.email,
             closure_notes=closure.closure_notes
@@ -277,7 +275,11 @@ async def get_incident_timeline(
     Returns chronological list of all actions taken on the incident.
     """
     try:
-        incident = await service.get_incident(incident_id, include_audit=True)
+        incident = await service.get_incident(
+            incident_id,
+            tenant_id=current_user.organization_id,
+            include_audit=True,
+        )
         
         # Format audit logs for timeline
         timeline = [

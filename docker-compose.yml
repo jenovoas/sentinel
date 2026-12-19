@@ -8,10 +8,12 @@ services:
       POSTGRES_USER: ${POSTGRES_USER:-sentinel_user}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
       POSTGRES_DB: ${POSTGRES_DB:-sentinel_db}
+      SENTINEL_APP_PASSWORD: ${SENTINEL_APP_PASSWORD:?set SENTINEL_APP_PASSWORD in .env}
     ports:
       - "127.0.0.1:5432:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
+      - ./infrastructure/postgres/initdb:/docker-entrypoint-initdb.d:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-sentinel_user} -d ${POSTGRES_DB:-sentinel_db}"]
       interval: 5s
@@ -45,7 +47,8 @@ services:
       POSTGRES_USER: ${POSTGRES_USER:-sentinel_user}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
       POSTGRES_DB: ${POSTGRES_DB:-sentinel_db}
-      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-sentinel_user}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-sentinel_db}
+      DATABASE_URL: postgresql+asyncpg://sentinel_app:${SENTINEL_APP_PASSWORD:?set SENTINEL_APP_PASSWORD in .env}@postgres:5432/${POSTGRES_DB:-sentinel_db}
+      MIGRATION_DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-sentinel_user}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-sentinel_db}
       REDIS_PASSWORD: ${REDIS_PASSWORD}
       REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379/0
       CELERY_BROKER_URL: redis://:${REDIS_PASSWORD}@redis:6379/0
@@ -56,6 +59,8 @@ services:
       JWT_ISSUER: ${JWT_ISSUER:-sentinel-auth}
       JWT_AUDIENCE: ${JWT_AUDIENCE:-sentinel-cortex}
       FASTAPI_ENV: ${FASTAPI_ENV:-development}
+      DB_SCHEMA_MANAGED_BY_MIGRATIONS: "true"
+      LOCAL_AUTH_ENABLED: ${LOCAL_AUTH_ENABLED:-false}
       LOG_LEVEL: ${LOG_LEVEL:-INFO}
       ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-http://localhost:3000}
       SENTINEL_WS_ALLOWED_ORIGINS: ${SENTINEL_WS_ALLOWED_ORIGINS:-http://localhost:3000}
@@ -90,7 +95,7 @@ services:
     healthcheck:
       disable: true
     environment:
-      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-sentinel_user}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-sentinel_db}
+      DATABASE_URL: postgresql+asyncpg://sentinel_app:${SENTINEL_APP_PASSWORD:?set SENTINEL_APP_PASSWORD in .env}@postgres:5432/${POSTGRES_DB:-sentinel_db}
       REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379/0
       CELERY_BROKER_URL: redis://:${REDIS_PASSWORD}@redis:6379/0
       CELERY_RESULT_BACKEND: redis://:${REDIS_PASSWORD}@redis:6379/0
@@ -116,7 +121,7 @@ services:
     healthcheck:
       disable: true
     environment:
-      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-sentinel_user}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-sentinel_db}
+      DATABASE_URL: postgresql+asyncpg://sentinel_app:${SENTINEL_APP_PASSWORD:?set SENTINEL_APP_PASSWORD in .env}@postgres:5432/${POSTGRES_DB:-sentinel_db}
       REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379/0
       CELERY_BROKER_URL: redis://:${REDIS_PASSWORD}@redis:6379/0
       CELERY_RESULT_BACKEND: redis://:${REDIS_PASSWORD}@redis:6379/0

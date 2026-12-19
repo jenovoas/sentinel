@@ -101,7 +101,7 @@ export default function LoginPage() {
             <LogIn className="h-5 w-5" /> {loading ? "Verificando…" : "Entrar"}
           </button>
         </form>
-        <p className="mt-6 text-center text-xs text-slate-500">Consola interna · autenticación contra directorio corporativo</p>
+        <p className="mt-6 text-center text-xs text-slate-500">Consola interna · autenticación según la configuración de esta instalación</p>
       </section>
     </main>
   );

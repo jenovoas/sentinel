@@ -1,6 +1,7 @@
 """Offline, one-time bootstrap for the first organization superuser."""
 
 import asyncio
+import getpass
 import sys
 
 from pydantic import ValidationError
@@ -13,6 +14,7 @@ from app.models.tenant import Tenant
 from app.models.user import User, UserRole
 from app.schemas.users import UserCreate as UserCreateSchema
 from app.security.auth import ensure_schema_current, set_tenant_context
+from app.auth_utils import get_password_hash
 
 
 class BootstrapError(RuntimeError):
@@ -27,20 +29,16 @@ async def provision_initial_superuser(
     username: str,
     first_name: str,
     last_name: str,
+    password: str,
 ) -> User:
-    """Create a tenant mapping; AD remains the only credential authority."""
+    """Create the first tenant administrator with a locally hashed password."""
     try:
+        if len(password.encode("utf-8")) < 12:
+            raise BootstrapError("La contraseña debe tener al menos 12 bytes")
+        if len(password.encode("utf-8")) > 72:
+            raise BootstrapError("La contraseña supera el máximo admitido por bcrypt")
         await ensure_schema_current(db)
-        # The global check must not be silently narrowed by RLS; insufficient DB
-        # privileges raise and abort instead of allowing a duplicate bootstrap.
-        await db.execute(text("SET LOCAL row_security = off"))
         await db.execute(text("SELECT pg_advisory_xact_lock(hashtext('sentinel.bootstrap_admin'))"))
-        existing = await db.execute(
-            select(User.id).where(User.is_superuser.is_(True)).limit(1)
-        )
-        if existing.scalar_one_or_none() is not None:
-            raise BootstrapError("Ya existe un superusuario; se cancela el aprovisionamiento")
-
         result = await db.execute(
             select(Organization).where(
                 Organization.slug == organization_slug,
@@ -50,6 +48,15 @@ async def provision_initial_superuser(
         organization = result.scalars().first()
         if organization is None:
             raise BootstrapError("La organización no existe o está inactiva")
+        await set_tenant_context(db, organization.id)
+        existing = await db.execute(
+            select(User.id).where(
+                User.organization_id == organization.id,
+                User.is_superuser.is_(True),
+            ).limit(1)
+        )
+        if existing.scalar_one_or_none() is not None:
+            raise BootstrapError("Ya existe un superusuario en esta organización")
         tenant_result = await db.execute(
             select(Tenant.id).where(
                 Tenant.id == organization.id,
@@ -67,14 +74,13 @@ async def provision_initial_superuser(
             organization_id=organization.id,
             role=UserRole.ADMIN,
         )
-        await set_tenant_context(db, organization.id)
         user = User(
             email=str(account.email),
             username=account.username,
             first_name=account.first_name,
             last_name=account.last_name,
             directory_id=None,
-            password_hash=None,
+            password_hash=get_password_hash(password),
             organization_id=organization.id,
             tenant_id=organization.id,
             role=UserRole.ADMIN,
@@ -110,7 +116,11 @@ def main() -> None:
         "username": input("Username: ").strip(),
         "first_name": input("Nombre: ").strip(),
         "last_name": input("Apellido: ").strip(),
+        "password": getpass.getpass("Contraseña local (no se mostrará): "),
+        "password_confirmation": getpass.getpass("Repita la contraseña: "),
     }
+    if values["password"] != values.pop("password_confirmation"):
+        raise SystemExit("Las contraseñas no coinciden")
     raise SystemExit(asyncio.run(_run(values)))
 
 

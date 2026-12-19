@@ -1,0 +1,85 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:?set POSTGRES_USER in the private test env file}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in the private test env file}
+      POSTGRES_DB: sentinel_db
+      SENTINEL_APP_PASSWORD: ${SENTINEL_APP_PASSWORD:?set SENTINEL_APP_PASSWORD in the private test env file}
+    ports:
+      - "127.0.0.1:15432:5432"
+    volumes:
+      - auth_isolation_postgres:/var/lib/postgresql/data
+      - ./infrastructure/postgres/initdb:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  redis:
+    image: redis:7-alpine
+    command: ["sh", "-c", "exec redis-server --requirepass \"$${REDIS_PASSWORD}\""]
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?set REDIS_PASSWORD in the private test env file}
+    ports:
+      - "127.0.0.1:16379:6379"
+    volumes:
+      - auth_isolation_redis:/data
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli -a \"$${REDIS_PASSWORD}\" ping | grep -q PONG"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  backend:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    environment:
+      DATABASE_URL: postgresql+asyncpg://sentinel_app:${SENTINEL_APP_PASSWORD}@postgres:5432/sentinel_db
+      MIGRATION_DATABASE_URL: postgresql+psycopg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/sentinel_db
+      REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379/0
+      CELERY_BROKER_URL: redis://:${REDIS_PASSWORD}@redis:6379/0
+      CELERY_RESULT_BACKEND: redis://:${REDIS_PASSWORD}@redis:6379/0
+      SECRET_KEY: ${SECRET_KEY:?set SECRET_KEY in the private test env file}
+      INTERNAL_TELEMETRY_TOKEN: ${INTERNAL_TELEMETRY_TOKEN:?set INTERNAL_TELEMETRY_TOKEN in the private test env file}
+      FASTAPI_ENV: development
+      DB_SCHEMA_MANAGED_BY_MIGRATIONS: "true"
+      LOCAL_AUTH_ENABLED: "true"
+      JWT_ISSUER: sentinel-auth-isolation
+      JWT_AUDIENCE: sentinel-api-isolation
+    ports:
+      - "127.0.0.1:18000:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  tenant-isolation-test:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    entrypoint: ["pytest"]
+    command: ["-q", "tests/test_tenant_isolation_live.py"]
+    environment:
+      DATABASE_URL: postgresql+asyncpg://sentinel_app:${SENTINEL_APP_PASSWORD}@postgres:5432/sentinel_db
+      TEST_APP_DATABASE_URL: postgresql://sentinel_app:${SENTINEL_APP_PASSWORD}@postgres:5432/sentinel_db
+      TEST_ADMIN_DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/sentinel_db
+      TEST_API_BASE_URL: http://backend:8000
+      SECRET_KEY: ${SECRET_KEY:?set SECRET_KEY in the private test env file}
+      FASTAPI_ENV: development
+      DB_SCHEMA_MANAGED_BY_MIGRATIONS: "true"
+      LOCAL_AUTH_ENABLED: "true"
+      PYTHONPATH: /app
+      PYTEST_ADDOPTS: -p no:cacheprovider
+    volumes:
+      - ./backend/tests/test_tenant_isolation_live.py:/app/tests/test_tenant_isolation_live.py:ro
+    depends_on:
+      backend:
+        condition: service_healthy
+
+volumes:
+  auth_isolation_postgres:
+  auth_isolation_redis:

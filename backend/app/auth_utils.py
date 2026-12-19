@@ -12,7 +12,7 @@ from quantum.yatra_core import S60, PI_S60 # YATRA AUTO-INJECT
 from datetime import timedelta
 from typing import Optional
 
-from passlib.context import CryptContext
+import bcrypt
 from fastapi import Depends, HTTPException, status
 from fastapi.security import OAuth2PasswordBearer
 
@@ -26,10 +26,6 @@ from app.security.auth import (
 # PASSWORD HASHING
 # ============================================================================
 
-# Context for password hashing and verification
-pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
-
-
 def get_password_hash(password: str) -> str:
     """
     Hash a plain text password using bcrypt.
@@ -42,7 +38,7 @@ def get_password_hash(password: str) -> str:
     """
     if len(password.encode("utf-8")) > 72:
         raise ValueError("password must not exceed 72 UTF-8 bytes")
-    return pwd_context.hash(password)
+    return bcrypt.hashpw(password.encode("utf-8"), bcrypt.gensalt()).decode("ascii")
 
 
 def verify_password(plain_password: str, hashed_password: str) -> bool:
@@ -56,9 +52,29 @@ def verify_password(plain_password: str, hashed_password: str) -> bool:
     Returns:
         bool: True if password matches, False otherwise
     """
-    if len(plain_password.encode("utf-8")) > 72:
+    if not plain_password or len(plain_password.encode("utf-8")) > 72:
         return False
-    return pwd_context.verify(plain_password, hashed_password)
+    try:
+        return bcrypt.checkpw(
+            plain_password.encode("utf-8"), hashed_password.encode("ascii")
+        )
+    except (TypeError, ValueError, UnicodeEncodeError):
+        return False
+
+
+class _PasswordContextCompat:
+    """Keep the legacy context API on bcrypt's supported interface."""
+
+    @staticmethod
+    def hash(secret: str) -> str:
+        return get_password_hash(secret)
+
+    @staticmethod
+    def verify(secret: str, hashed: str) -> bool:
+        return verify_password(secret, hashed)
+
+
+pwd_context = _PasswordContextCompat()
 
 
 # ============================================================================

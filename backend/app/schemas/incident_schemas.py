@@ -7,6 +7,7 @@ Request/response schemas with validation for ITIL v4 compliant incident manageme
 from quantum.yatra_core import S60, PI_S60 # YATRA AUTO-INJECT
 from datetime import datetime
 from typing import Optional, List
+from uuid import UUID
 from pydantic import BaseModel, Field, field_validator
 from app.models.incident import (
     IncidentCategoryEnum,
@@ -56,7 +57,7 @@ class IncidentUpdate(BaseModel):
     impact: Optional[ImpactEnum] = None
     urgency: Optional[UrgencyEnum] = None
     status: Optional[IncidentStatusEnum] = None
-    assigned_to: Optional[int] = None
+    assigned_to: Optional[UUID] = None
     assigned_team: Optional[str] = Field(None, max_length=100)
     resolution_notes: Optional[str] = None
     root_cause: Optional[str] = None
@@ -73,7 +74,7 @@ class IncidentUpdate(BaseModel):
 
 class IncidentAssign(BaseModel):
     """Schema for assigning an incident."""
-    assigned_to: Optional[int] = Field(None, description="User ID to assign to")
+    assigned_to: Optional[UUID] = Field(None, description="User ID to assign to")
     assigned_team: Optional[str] = Field(None, max_length=100, description="Team name")
     notes: Optional[str] = Field(None, description="Assignment notes")
 
@@ -140,7 +141,7 @@ class IncidentResponse(BaseModel):
     impact: ImpactEnum
     urgency: UrgencyEnum
     
-    assigned_to: Optional[int]
+    assigned_to: Optional[UUID]
     assigned_team: Optional[str]
     
     detection_time: datetime
@@ -160,7 +161,7 @@ class IncidentResponse(BaseModel):
     
     created_at: datetime
     updated_at: datetime
-    created_by: int
+    created_by: UUID
     
     # Optional relationships
     audit_logs: Optional[List[IncidentAuditLogResponse]] = None

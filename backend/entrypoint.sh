@@ -10,6 +10,7 @@ echo "✅ PostgreSQL is ready!"
 echo "🔄 Running Alembic migrations..."
 
 python -m alembic upgrade head
+unset MIGRATION_DATABASE_URL
 
 echo "🗄️ Ensuring all model tables exist..."
 python -c "import asyncio; import app.models; from app.database import init_db; asyncio.run(init_db())"
