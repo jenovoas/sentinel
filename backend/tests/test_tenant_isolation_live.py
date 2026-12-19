@@ -132,7 +132,7 @@ def test_login_and_incident_isolation_across_two_tenants() -> None:
                 "users", "audit_logs", "incidents", "incident_audit_logs", "incident_attachments"
             }
             assert all(
-                    row[1] != "sentinel_app" and row[2:] == (True, True)
+                row[1] != "sentinel_app" and row[2:] == (True, True)
                 for row in forced_tables
             )
             connection.commit()
