@@ -22,6 +22,8 @@ import os
 from typing import Optional
 import redis.asyncio as redis
 
+from app.redaction import mask_url_credentials
+
 logger = logging.getLogger(__name__)
 
 # Global Redis instance
@@ -56,7 +58,7 @@ async def get_redis_client() -> redis.Redis:
             socket_timeout=5.0,
             socket_connect_timeout=5.0,
         )
-        logger.info(f"✅ Redis client initialized: {redis_url}")
+        logger.info(f"✅ Redis client initialized: {mask_url_credentials(redis_url)}")
     
     return _redis_client
 
@@ -109,7 +111,7 @@ async def check_redis_health() -> dict:
         }
         
     except Exception as e:
-        logger.error(f"Redis health check failed: {e}")
+        logger.error(f"Redis health check failed: {mask_url_credentials(str(e))}")
         return {
             "status": "unhealthy",
             "error": str(e)

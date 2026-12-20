@@ -8,6 +8,11 @@ from sqlalchemy.ext.declarative import declarative_base
 from sqlalchemy.orm import sessionmaker
 from datetime import datetime
 import os
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from app.redaction import mask_url_credentials
 
 Base = declarative_base()
 
@@ -112,6 +117,11 @@ def get_db():
         db.close()
 
 
+def print_database_url():
+    """Print the configured database URL with any credentials masked."""
+    print(f"   URL: {mask_url_credentials(DATABASE_URL)}")
+
+
 if __name__ == "__main__":
     print("🗄️  Initializing Sentinel Vault Database\n")
     init_db()
@@ -119,6 +129,6 @@ if __name__ == "__main__":
     # Test connection
     db = SessionLocal()
     print(f"✅ Database connection successful")
-    print(f"   URL: {DATABASE_URL}")
+    print_database_url()
     print(f"   Tables: {Base.metadata.tables.keys()}")
     db.close()
