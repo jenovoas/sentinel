@@ -1486,7 +1486,10 @@ async fn metrics_prometheus_handler(
         0
     };
 
-    let _ = writeln!(out, "# HELP sentinel_portal_open Portal de fase abierto (1=abierto, 0=cerrado)");
+    let _ = writeln!(
+        out,
+        "# HELP sentinel_portal_open Portal de fase abierto (1=abierto, 0=cerrado)"
+    );
     let _ = writeln!(out, "# TYPE sentinel_portal_open gauge");
     let _ = writeln!(
         out,
@@ -1503,19 +1506,48 @@ async fn metrics_prometheus_handler(
     let _ = writeln!(out, "sentinel_bio_coherence_raw {}", bio_coherence);
     let _ = writeln!(out, "# HELP sentinel_bio_resonator_coherence_percent Coherencia del bio-resonador en porcentaje entero (0-100)");
     let _ = writeln!(out, "# TYPE sentinel_bio_resonator_coherence_percent gauge");
-    let _ = writeln!(out, "sentinel_bio_resonator_coherence_percent {}", coherence_percent);
+    let _ = writeln!(
+        out,
+        "sentinel_bio_resonator_coherence_percent {}",
+        coherence_percent
+    );
     let _ = writeln!(out, "# HELP sentinel_scheduler_tasks_in_portal Trabajo retenido esperando apertura de portal (contrato GAP)");
     let _ = writeln!(out, "# TYPE sentinel_scheduler_tasks_in_portal gauge");
-    let _ = writeln!(out, "sentinel_scheduler_tasks_in_portal {}", sched_stats.tasks_in_portal);
-    let _ = writeln!(out, "# HELP sentinel_scheduler_tasks_forced Tareas forzadas fuera del portal");
+    let _ = writeln!(
+        out,
+        "sentinel_scheduler_tasks_in_portal {}",
+        sched_stats.tasks_in_portal
+    );
+    let _ = writeln!(
+        out,
+        "# HELP sentinel_scheduler_tasks_forced Tareas forzadas fuera del portal"
+    );
     let _ = writeln!(out, "# TYPE sentinel_scheduler_tasks_forced counter");
-    let _ = writeln!(out, "sentinel_scheduler_tasks_forced {}", sched_stats.tasks_forced);
-    let _ = writeln!(out, "# HELP sentinel_scheduler_tasks_critical Tareas críticas encoladas");
+    let _ = writeln!(
+        out,
+        "sentinel_scheduler_tasks_forced {}",
+        sched_stats.tasks_forced
+    );
+    let _ = writeln!(
+        out,
+        "# HELP sentinel_scheduler_tasks_critical Tareas críticas encoladas"
+    );
     let _ = writeln!(out, "# TYPE sentinel_scheduler_tasks_critical gauge");
-    let _ = writeln!(out, "sentinel_scheduler_tasks_critical {}", sched_stats.tasks_critical);
-    let _ = writeln!(out, "# HELP sentinel_scheduler_tasks_failed Tareas fallidas");
+    let _ = writeln!(
+        out,
+        "sentinel_scheduler_tasks_critical {}",
+        sched_stats.tasks_critical
+    );
+    let _ = writeln!(
+        out,
+        "# HELP sentinel_scheduler_tasks_failed Tareas fallidas"
+    );
     let _ = writeln!(out, "# TYPE sentinel_scheduler_tasks_failed counter");
-    let _ = writeln!(out, "sentinel_scheduler_tasks_failed {}", sched_stats.tasks_failed);
+    let _ = writeln!(
+        out,
+        "sentinel_scheduler_tasks_failed {}",
+        sched_stats.tasks_failed
+    );
     out
 }
 

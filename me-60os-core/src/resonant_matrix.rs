@@ -279,8 +279,7 @@ impl ResonantMatrix {
             return;
         }
         let s = shift.components;
-        let shift_normalized =
-            s[0] >= 0 && s[1..].iter().all(|&c| (0..60).contains(&c));
+        let shift_normalized = s[0] >= 0 && s[1..].iter().all(|&c| (0..60).contains(&c));
         if !shift_normalized {
             let shift_raw = shift.to_raw();
             for crystal in &mut self.crystals {
@@ -296,8 +295,7 @@ impl ResonantMatrix {
         let shift_raw = shift.to_raw();
         for crystal in &mut self.crystals {
             let p = &mut crystal.phase.components;
-            let phase_normalized =
-                p[0] >= 0 && p[1..].iter().all(|&c| (0..60).contains(&c));
+            let phase_normalized = p[0] >= 0 && p[1..].iter().all(|&c| (0..60).contains(&c));
             if !phase_normalized {
                 let raw = SPA { components: *p }
                     .to_raw()
@@ -345,7 +343,10 @@ impl ResonantMatrix {
             if raw_128 > i64::MAX as i128 {
                 panic!("SPA overflow en add");
             }
-            p[0] = degrees as i64;
+            // `raw_128 <= i64::MAX` y `rest` está en `0..SCALE_0`, así que
+            // `degrees <= i64::MAX / SCALE_0` y cabe en i64; se convierte con
+            // try_from para no depender de un cast truncante.
+            p[0] = i64::try_from(degrees).expect("SPA overflow en add");
         }
     }
 
