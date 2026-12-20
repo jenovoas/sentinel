@@ -24,11 +24,11 @@ fn phases_equal(a: SPA, b: SPA) -> bool {
 #[test]
 fn fast_path_equivalente_a_raw_para_fases_normalizadas() {
     let shifts = [
-        SPA::new(0, 5, 0, 0, 0),   // patrón YHWH
+        SPA::new(0, 5, 0, 0, 0), // patrón YHWH
         SPA::new(0, 6, 0, 0, 0),
         SPA::new(0, 10, 0, 0, 0),
         SPA::new(0, 59, 59, 59, 59), // carry completo
-        SPA::new(2, 0, 0, 0, 0),   // shift de grados
+        SPA::new(2, 0, 0, 0, 0),     // shift de grados
         SPA::new(359, 59, 59, 59, 59),
         SPA::ZERO,
     ];
@@ -62,10 +62,18 @@ fn fast_path_equivalente_a_raw_para_fases_normalizadas() {
 fn fallback_equivalente_con_fase_no_normalizada() {
     // Componentes negativos / fuera de rango: debe caer al camino por raw.
     let no_normalizadas = [
-        SPA { components: [-1, 0, 0, 0, 0] },
-        SPA { components: [0, -5, 0, 0, 0] },
-        SPA { components: [0, 61, 0, 0, 0] },
-        SPA { components: [3, 0, 120, 0, 0] },
+        SPA {
+            components: [-1, 0, 0, 0, 0],
+        },
+        SPA {
+            components: [0, -5, 0, 0, 0],
+        },
+        SPA {
+            components: [0, 61, 0, 0, 0],
+        },
+        SPA {
+            components: [3, 0, 120, 0, 0],
+        },
     ];
     let shift = SPA::new(0, 5, 0, 0, 0);
     for phase in &no_normalizadas {
@@ -79,7 +87,9 @@ fn fallback_equivalente_con_fase_no_normalizada() {
 
 #[test]
 fn shift_no_normalizado_usa_camino_raw() {
-    let shift = SPA { components: [0, -10, 0, 0, 0] };
+    let shift = SPA {
+        components: [0, -10, 0, 0, 0],
+    };
     let phase = SPA::new(10, 20, 30, 40, 50);
     let mut matrix = ResonantMatrix::new(2);
     matrix.crystals[0].phase = phase;
@@ -93,11 +103,15 @@ fn aplica_a_todos_los_nodos_y_ambas_condiciones_mezcladas() {
     // Mezcla de nodos normalizados y no normalizados en la misma malla.
     let mut matrix = ResonantMatrix::new(6);
     matrix.crystals[0].phase = SPA::new(1, 2, 3, 4, 5);
-    matrix.crystals[1].phase = SPA { components: [-2, 10, 0, 0, 0] };
+    matrix.crystals[1].phase = SPA {
+        components: [-2, 10, 0, 0, 0],
+    };
     matrix.crystals[2].phase = SPA::from_raw(720_000);
     matrix.crystals[3].phase = SPA::ZERO;
     matrix.crystals[4].phase = SPA::new(0, 59, 59, 59, 59);
-    matrix.crystals[5].phase = SPA { components: [0, 0, 0, 0, 61] };
+    matrix.crystals[5].phase = SPA {
+        components: [0, 0, 0, 0, 61],
+    };
 
     let original: Vec<SPA> = (0..6).map(|i| matrix.crystals[i].phase).collect();
     let shift = SPA::new(0, 6, 0, 0, 0);
@@ -109,8 +123,28 @@ fn aplica_a_todos_los_nodos_y_ambas_condiciones_mezcladas() {
 }
 
 #[test]
+fn limite_i64_exacto_en_camino_rapido() {
+    // Máximo raw representable en i64: debe conservar componentes exactos.
+    let max_phase = SPA::from_raw(i64::MAX);
+    let mut matrix = ResonantMatrix::new(1);
+    matrix.crystals[0].phase = max_phase;
+    matrix.apply_phase_shift(SPA::ZERO);
+    assert!(phases_equal(matrix.crystals[0].phase, max_phase));
+
+    // Una cuarta más allá del máximo debe detectar overflow (no truncar).
+    let over = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        let mut matrix = ResonantMatrix::new(1);
+        matrix.crystals[0].phase = max_phase;
+        matrix.apply_phase_shift(SPA::new(0, 0, 0, 0, 1));
+    }));
+    assert!(over.is_err(), "un raw > i64::MAX debe hacer panic");
+}
+
+#[test]
 fn overflow_i64_paniquiera_en_ambos_caminos() {
-    let phase = SPA { components: [i64::MAX / SPA::SCALE_0, 0, 0, 0, 0] };
+    let phase = SPA {
+        components: [i64::MAX / SPA::SCALE_0, 0, 0, 0, 0],
+    };
     let shift = SPA::new(1, 0, 0, 0, 0);
     let fast_panics = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         let mut matrix = ResonantMatrix::new(1);
