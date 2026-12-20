@@ -82,7 +82,7 @@ class VaultEncryption:
     
     def benchmark_key_derivation(self, iterations: int = 10) -> dict:
         """Benchmark de key derivation para validar performance"""
-        master_password = "test-password-123"
+        master_password = os.environ["SENTINEL_VAULT_MASTER_PASSWORD"]
         salt = os.urandom(32)
         
         times = []
@@ -101,10 +101,10 @@ class VaultEncryption:
     
     def benchmark_encryption(self, iterations: int = 100) -> dict:
         """Benchmark de encryption/decryption"""
-        master_password = "test-password-123"
+        master_password = os.environ["SENTINEL_VAULT_MASTER_PASSWORD"]
         salt = os.urandom(32)
         key = self.derive_key(master_password, salt)
-        data = "my-super-secret-password-12345"
+        data = "test-encryption-payload"
         
         # Encryption
         enc_times = []
@@ -144,14 +144,14 @@ if __name__ == "__main__":
     
     # Test 1: Encryption roundtrip
     print("Test 1: Encryption Roundtrip")
-    master_password = "super-secret-password-123"
+    master_password = os.environ["SENTINEL_VAULT_MASTER_PASSWORD"]
     salt = os.urandom(32)
     
     key = vault.derive_key(master_password, salt)
     print(f"✅ Key derived: {key.hex()[:32]}...")
     
     # Encrypt
-    original = "my-github-password"
+    original = "test-document-payload"
     encrypted = vault.encrypt(original, key)
     print(f"✅ Encrypted: {encrypted['ciphertext'][:32]}...")
     

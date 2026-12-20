@@ -192,7 +192,7 @@ def test_notes_service():
     # Generate test encryption key
     from encryption import VaultEncryption
     enc_service = VaultEncryption()
-    master_password = "test_password_123"
+    master_password = os.environ["SENTINEL_VAULT_MASTER_PASSWORD"]
     salt = secrets.token_bytes(32)
     encryption_key = enc_service.derive_key(master_password, salt)
     

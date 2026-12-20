@@ -19,9 +19,12 @@ class MasterValidator:
     def __init__(self):
         self.base_path = Path("/app/..") # En el contenedor, mapeado así
         self.exclude_dirs = {".git", "node_modules", "venv", "__pycache__", "target", "build", "dist"}
+        postgres_url = os.environ["DATABASE_URL"].replace(
+            "postgresql+asyncpg://", "postgresql://"
+        )
         self.core = TruthSyncCore(
-            postgres_url="postgresql://sentinel_user:2wA4KgRinuKNgcOrA839ZRC2R1ycNtC4@postgres:5432/sentinel_db",
-            redis_url="redis://redis:6379"
+            postgres_url=postgres_url,
+            redis_url=os.environ["REDIS_URL"],
         )
         self.file_results = []
 

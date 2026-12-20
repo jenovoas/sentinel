@@ -11,6 +11,7 @@ SEGURIDAD:
 
 from quantum.yatra_core import S60, PI_S60 # YATRA AUTO-INJECT
 import hmac
+import os
 import hashlib
 import json
 import requests
@@ -193,7 +194,7 @@ if __name__ == "__main__":
     # 1. Crear cliente
     client = LokiClientSigned(
         loki_url="http://localhost:3100",
-        secret_key="sentinel_secret_key_change_in_production",
+        secret_key=os.environ["LOKI_HMAC_SECRET"],
         tenant_id="sentinel-security"
     )
     

@@ -2,6 +2,7 @@
 Test script para Sentinel Vault POC API
 """
 from quantum.yatra_core import S60, PI_S60 # YATRA AUTO-INJECT
+import os
 import requests
 import json
 
@@ -21,7 +22,7 @@ def test_vault_flow():
     """Test complete vault flow"""
     print("\n=== Test 2: Vault Flow ===")
     
-    master_password = "my-super-secret-master-password-123"
+    master_password = os.environ["SENTINEL_VAULT_MASTER_PASSWORD"]
     
     # 1. Unlock vault
     print("\n1. Unlocking vault...")

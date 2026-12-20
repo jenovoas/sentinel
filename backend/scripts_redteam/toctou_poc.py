@@ -1,4 +1,5 @@
 import json
+import os
 import time
 
 import requests
@@ -9,7 +10,7 @@ from quantum.yatra_core import PI_S60, S60  # YATRA AUTO-INJECT
 # Propósito: Simular una condición de carrera entre el check de eBPF y la decisión de Cortex.
 
 URL = "http://localhost:8000/api/v1/cortex/events"
-TOKEN = "sentinel-internal-secure-token-2025"
+TOKEN = os.environ["INTERNAL_TELEMETRY_TOKEN"]
 
 
 def simulate_toctou(event_id, stress_level=S60(0, 6, 0)):

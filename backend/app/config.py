@@ -2,7 +2,7 @@
 Configuration module for Sentinel application.
 
 This module manages all application settings loaded from environment variables.
-It provides a centralized place for configuration management with sensible defaults.
+It provides a centralized place for configuration management loaded from the environment.
 
 Environment Variables:
     - DATABASE_URL: PostgreSQL connection string
@@ -23,17 +23,14 @@ class Settings(BaseSettings):
     """
     Application configuration loaded from environment variables.
     
-    All settings have sensible defaults for development. In production,
-    ensure critical values like SECRET_KEY are properly set via environment.
+    Critical credentials are loaded from environment variables without
+    embedded defaults; configure them before starting the application.
     """
     
     # ============================================================================
     # DATABASE CONFIGURATION
     # ============================================================================
-    database_url: str = os.getenv(
-        "DATABASE_URL", 
-        "postgresql+asyncpg://sentinel:sentinel_trust@localhost:5432/sentinel_core"
-    )
+    database_url: str
     """PostgreSQL connection string for the application database."""
     
     # ============================================================================
@@ -70,10 +67,7 @@ class Settings(BaseSettings):
     into lowering security defenses.
     """
 
-    secret_key: str = os.getenv(
-        "SECRET_KEY", 
-        "your-secret-key-change-in-production-min-32-chars-xyz123"
-    )
+    secret_key: str
 
     ldap_url: str = os.getenv("LDAP_URL", "")
     ldap_base_dn: str = os.getenv("LDAP_BASE_DN", "")
@@ -91,23 +85,14 @@ class Settings(BaseSettings):
 
     def _validate_security(self):
         """Perform startup security checks."""
-        # Check for weak SECRET_KEY in production
-        default_key = "your-secret-key-change-in-production-min-32-chars-xyz123"
-        default_telemetry_token = "sentinel-internal-ebpf-key-2025"
         if self.environment in {"production", "staging"}:
             if self.local_auth_enabled:
                 raise ValueError("Local password authentication is restricted to non-production environments.")
-            if self.secret_key == default_key:
-                raise ValueError(
-                    "❌ CRITICAL SECURITY ERROR: Default SECRET_KEY detected in production! "
-                    "You MUST set a secure SECRET_KEY environment variable."
-                )
             if len(self.secret_key) < 32:
-                 raise ValueError("❌ SECURITY ERROR: SECRET_KEY is too short (min 32 chars).")
-            if self.internal_telemetry_token == default_telemetry_token:
+                raise ValueError("❌ SECURITY ERROR: SECRET_KEY is too short (min 32 chars).")
+            if not self.internal_telemetry_token:
                 raise ValueError(
-                    "❌ SECURITY ERROR: Default INTERNAL_TELEMETRY_TOKEN detected; "
-                    "set a unique secret in the environment."
+                    "❌ SECURITY ERROR: INTERNAL_TELEMETRY_TOKEN must be set in the environment."
                 )
     """
     JWT signing key for token generation.
@@ -156,10 +141,7 @@ class Settings(BaseSettings):
     # ============================================================================
     # TELEMETRY CONFIGURATION
     # ============================================================================
-    internal_telemetry_token: str = os.getenv(
-        "INTERNAL_TELEMETRY_TOKEN", 
-        "sentinel-internal-ebpf-key-2025"
-    )
+    internal_telemetry_token: str
     """Secret token for validating telemetry source (Guardian Alpha)."""
     
     class Config:

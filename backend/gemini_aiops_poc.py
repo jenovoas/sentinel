@@ -141,7 +141,7 @@ async def benchmark_gemini_aiops():
     # Check API key
     if not GEMINI_API_KEY:
         print("\n⚠️  GEMINI_API_KEY no configurada")
-        print("   Ejecuta: export GEMINI_API_KEY='tu-api-key'")
+        print("   Ejecuta: export GEMINI_API_KEY=<api-key>")
         return
     
     shield = GeminiAIOpsShield()

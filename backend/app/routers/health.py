@@ -121,10 +121,7 @@ async def check_database() -> Dict[str, Any]:
         from urllib.parse import urlparse
         
         # Parse DATABASE_URL to get connection parameters
-        database_url = os.getenv(
-            "DATABASE_URL",
-            "postgresql+asyncpg://sentinel_user:sentinel_password@postgres:5432/sentinel_db"
-        )
+        database_url = os.environ["DATABASE_URL"]
         
         # Remove the asyncpg driver prefix if present
         if database_url.startswith("postgresql+asyncpg://"):
@@ -134,7 +131,7 @@ async def check_database() -> Dict[str, Any]:
         parsed = urlparse(database_url)
         
         db_user = parsed.username or "sentinel_user"
-        db_password = parsed.password or "sentinel_password"
+        db_password = parsed.password
         db_host = parsed.hostname or "postgres"
         db_port = parsed.port or 5432
         db_name = parsed.path.lstrip("/") or "sentinel_db"

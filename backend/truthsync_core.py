@@ -7,6 +7,7 @@ Motor de verificación completo con ML, PostgreSQL, Redis
 from quantum.yatra_core import S60, PI_S60 # YATRA AUTO-INJECT
 import asyncio
 import logging
+import os
 import time
 from typing import Dict, List, Optional
 from dataclasses import dataclass
@@ -413,8 +414,10 @@ class TruthSyncCore:
 # Para testing
 async def main():
     core = TruthSyncCore(
-        postgres_url="postgresql://sentinel_user:sentinel_pass@localhost:5432/sentinel_db",
-        redis_url="redis://localhost:6379"
+        postgres_url=os.environ["DATABASE_URL"].replace(
+            "postgresql+asyncpg://", "postgresql://"
+        ),
+        redis_url=os.environ["REDIS_URL"]
     )
     
     await core.initialize()

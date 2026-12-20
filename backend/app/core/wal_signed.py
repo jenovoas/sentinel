@@ -47,7 +47,7 @@ class WALSigned:
     def __init__(
         self,
         base_path: Path = Path("/tmp/sentinel-wal"),
-        secret_key: str = "sentinel_wal_secret_change_in_production"
+        secret_key: Optional[str] = None
     ):
         """
         Inicializa WAL firmado
@@ -56,6 +56,8 @@ class WALSigned:
             base_path: Directorio base para WAL
             secret_key: Clave secreta para HMAC
         """
+        if secret_key is None:
+            secret_key = os.environ["WAL_HMAC_SECRET"]
         self.base_path = Path(base_path)
         self.base_path.mkdir(parents=True, exist_ok=True)
         

@@ -26,7 +26,7 @@ async def test_document_vault_integration():
     # Setup
     doc_service = DocumentService()
     enc_service = VaultEncryption()
-    master_password = "test-master-password-123"
+    master_password = os.environ["SENTINEL_VAULT_MASTER_PASSWORD"]
     salt = secrets.token_bytes(32)
     encryption_key = enc_service.derive_key(master_password, salt)
     
