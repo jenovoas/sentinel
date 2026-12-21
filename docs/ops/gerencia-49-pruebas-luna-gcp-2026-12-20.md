@@ -95,3 +95,34 @@ Las solicitudes se hicieron contra `http://<IP privada frontend>:38101/` y `http
 ### Alcance pendiente
 
 El frontend solo se probó sirviendo la página raíz. No se probaron login, rutas BFF `/api/v1/*`, acceso autenticado, widgets con datos, ni su integración con backend/Cortex. Prometheus solo se verificó con su configuración efímera de auto-scrape; no se probaron reglas, Alertmanager, scrape de backend, persistencia ni alertas. Este resultado no valida los contenedores existentes de frontend o Prometheus ni constituye una prueba de producción. No se tocaron ni probaron servicios de fenix-az.
+
+## Estado operativo en Luna — 2026-12-21
+
+### Host y servicios
+
+- `hostname` confirmó `luna`; `ip -4 addr show wg0` confirmó `10.89.0.6/24`.
+- `sentinel-frontend` ya estaba `running`, con estado Docker `healthy`, política de reinicio `unless-stopped` y publicación solo en `127.0.0.1:3000`. `GET http://127.0.0.1:3000/` devolvió HTTP 200.
+- `sentinel-prometheus` ya estaba `running`, con política `unless-stopped` y publicación solo en `127.0.0.1:9090`. No declara healthcheck Docker, pero `/-/healthy` y `/-/ready` devolvieron HTTP 200.
+- No se necesitó arrancar ni cambiar configuración, porque ambos ya estaban activos y accesibles. No se reinició ni recreó ningún contenedor.
+- `sentinel-cortex`, `sentinel-qhc` y `sentinel-neural-guard` siguieron `exited`. No se invocó `mycnetd` ni se tocaron servicios de correo.
+
+### Salud y límites
+
+La API de targets de Prometheus reportó tres targets: `prometheus` y `sentinel-backend` `up`; `sentinel-cortex` `down`. El motivo sanitizado fue que el nombre Docker `cortex` no resolvió en la red `sentinel-dev_default`, coherente con `sentinel-cortex` detenido. Prometheus como servicio está saludable y responde; no se arregló ese target porque implicaría alterar la configuración de observabilidad respecto de un componente que el dueño mantiene deshabilitado. Frontend sirve la raíz; no se probaron login, rutas autenticadas/BFF, datos del panel ni integración con Cortex. No se probaron alertas, reglas, retención ni persistencia de Prometheus.
+
+Comprobaciones de solo lectura usadas:
+
+```sh
+hostname
+ip -4 addr show wg0
+docker inspect sentinel-frontend sentinel-prometheus sentinel-cortex sentinel-qhc sentinel-neural-guard \
+  --format '{{.Name}}={{.State.Status}} restart={{.HostConfig.RestartPolicy.Name}}'
+curl -sS --max-time 10 -o /dev/null -w '%{http_code}\n' http://127.0.0.1:3000/
+curl -sS --max-time 5 -o /dev/null -w '%{http_code}\n' http://127.0.0.1:9090/-/healthy
+curl -sS --max-time 5 -o /dev/null -w '%{http_code}\n' http://127.0.0.1:9090/-/ready
+curl -fsS --max-time 5 http://127.0.0.1:9090/api/v1/targets
+```
+
+### Cambio y reversión
+
+No hubo cambio de estado ni de configuración en la máquina; por tanto, no hay reversión operativa que ejecutar y detener los contenedores preexistentes no sería un rollback seguro. El único cambio de esta continuación es esta documentación; si se rechaza, puede revertirse con `git revert <SHA-del-commit-documental>`. No se fusionó ni desplegó nada.
