@@ -58,16 +58,19 @@ jobs:
         run: install -m 0644 target/release/libme60os_core.so quantum/me60os_core.so
 
       - name: Verify native bridge
-        run: "${{ steps.python-venv.outputs.python-path }}" -c "import quantum.yatra_core; import me60os_core; print(me60os_core.__file__)"
+        run: |
+          "${{ steps.python-venv.outputs.python-path }}" -c "import quantum.yatra_core; import me60os_core; print(me60os_core.__file__)"
         env:
           PYTHONPATH: .:backend
 
       - name: Run native bridge tests
-        run: "${{ steps.python-venv.outputs.python-path }}" -m pytest quantum/test_bridge_integrity.py -q
+        run: |
+          "${{ steps.python-venv.outputs.python-path }}" -m pytest quantum/test_bridge_integrity.py -q
         env:
           PYTHONPATH: .:backend
 
       - name: Verify backend test collection
-        run: "${{ steps.python-venv.outputs.python-path }}" -m pytest backend/tests --collect-only -q
+        run: |
+          "${{ steps.python-venv.outputs.python-path }}" -m pytest backend/tests --collect-only -q
         env:
           PYTHONPATH: .:backend
