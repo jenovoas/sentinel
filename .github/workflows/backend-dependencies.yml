@@ -22,10 +22,13 @@ permissions:
 jobs:
   backend-python:
     name: Build and verify backend (Python 3.11)
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: [self-hosted, luna]
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
 
       # actions/setup-python no publica builds para Debian 13 (trixie);
       # uv instala Python 3.11 standalone en el runner self-hosted.

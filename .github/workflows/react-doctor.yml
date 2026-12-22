@@ -27,12 +27,14 @@ concurrency:
 
 jobs:
   react-doctor:
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: [self-hosted, luna]
     steps:
       # fetch-depth: 0 gives React Doctor the full git history it needs to find the merge base with the target branch. Without it a shallow checkout has no merge base, so PR runs can't compare against the base and fall back to reporting every issue in the changed files (pre-existing ones included) instead of only the ones the PR introduced.
       - uses: actions/checkout@v7.0.1
         with:
           fetch-depth: 0
+          persist-credentials: false
 
       - uses: millionco/react-doctor@v2
         # Graduated to required check per audit-360 task 44. The new react-doctor
@@ -45,6 +47,7 @@ jobs:
 
   frontend-build:
     name: Frontend audit, type-check, and build
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: [self-hosted, luna]
     timeout-minutes: 20
     defaults:
@@ -52,6 +55,8 @@ jobs:
         working-directory: frontend
     steps:
       - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v5
         with:
           node-version: 22

@@ -5,11 +5,17 @@ on:
   push:
     branches: ["main", "alpine_fenix"]
 
+permissions:
+  contents: read
+
 jobs:
   ebpf:
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: [self-hosted, luna]
     steps:
       - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Build eBPF programs
         run: make -C ebpf
