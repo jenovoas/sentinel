@@ -20,7 +20,7 @@ async def execute_command(request: TerminalRequest):
     """
     Execute a system command safely using the Semantic Shell engine.
     """
-    logger.info(f"🐚 Terminal Execution Request: '{request.command}' (Role: {request.role})")
+    logger.info("🐚 Terminal Execution Request (Role: %s)", request.role)
     
     service = TerminalService()
     result = await service.execute(
