@@ -7,6 +7,81 @@ use redis::{Commands, RedisResult};
 use reqwest::Client;
 use uuid::Uuid;
 
+/// Normaliza `redis://:password@host` a `redis://default:password@host`.
+/// redis-rs acepta usuario vacío, pero algunas versiones/ACL fallan al
+/// autenticar sin usuario explícito; el usuario `default` conserva la
+/// semántica de `AUTH <password>` de Redis.
+pub fn normalize_redis_url(raw_url: &str) -> String {
+    let Some((scheme, rest)) = raw_url.split_once("://") else {
+        return raw_url.to_string();
+    };
+    if !matches!(scheme, "redis" | "rediss" | "valkey" | "valkeys") {
+        return raw_url.to_string();
+    }
+    let authority_end = rest.find(['/', '?', '#']).unwrap_or(rest.len());
+    let authority = &rest[..authority_end];
+    let Some(at) = authority.find('@') else {
+        return raw_url.to_string();
+    };
+    if at <= 1 || !authority.starts_with(':') {
+        return raw_url.to_string();
+    }
+    format!("{scheme}://default{rest}")
+}
+
+/// Extrae la contraseña de una URL de Redis (`user:pass@` o `:pass@`) para
+/// poder redactarla en logs de error. No se registra nunca el valor.
+pub fn redis_url_password(raw_url: &str) -> Option<String> {
+    let rest = raw_url.split_once("://")?.1;
+    let authority_end = rest.find(['/', '?', '#']).unwrap_or(rest.len());
+    let authority = &rest[..authority_end];
+    let (userinfo, _) = authority.rsplit_once('@')?;
+    let (_, password) = userinfo.split_once(':')?;
+    (!password.is_empty()).then(|| password.to_string())
+}
+
+fn redact_url_credentials(input: &str) -> String {
+    let mut output = String::with_capacity(input.len());
+    let mut remaining = input;
+    while let Some(index) = remaining.find("://") {
+        let split = index + 3;
+        output.push_str(&remaining[..split]);
+        let after_scheme = &remaining[split..];
+        let authority_end = after_scheme
+            .find(|c: char| {
+                c.is_whitespace()
+                    || matches!(
+                        c,
+                        '/' | '?' | '#' | '"' | '\'' | ')' | ']' | '}' | ',' | ';'
+                    )
+            })
+            .unwrap_or(after_scheme.len());
+        if authority_end == 0 {
+            output.push_str(after_scheme);
+            return output;
+        }
+        let authority = &after_scheme[..authority_end];
+        if let Some(at) = authority.rfind('@') {
+            output.push_str("<redacted>@");
+            output.push_str(&authority[at + 1..]);
+        } else {
+            output.push_str(authority);
+        }
+        remaining = &after_scheme[authority_end..];
+    }
+    output.push_str(remaining);
+    output
+}
+
+/// Redacta la contraseña conocida y cualquier credencial embebida en URLs.
+pub fn redact_sensitive(input: &str, secret: Option<&str>) -> String {
+    let replaced = match secret {
+        Some(value) if !value.is_empty() => input.replace(value, "<redacted>"),
+        _ => input.to_string(),
+    };
+    redact_url_credentials(&replaced)
+}
+
 fn parse_prometheus_scaled(value: &str, scale: u64) -> Option<u64> {
     let (whole, fraction) = value.split_once('.').unwrap_or((value, ""));
     let whole = whole.parse::<u64>().ok()?;
@@ -319,11 +394,23 @@ pub struct RedisStreamCollector {
 
 impl RedisStreamCollector {
     pub fn new(redis_url: &str, prometheus_url: &str) -> RedisResult<Self> {
+        let normalized_url = normalize_redis_url(redis_url);
+        if normalized_url != redis_url {
+            tracing::info!(
+                "REDIS_URL sin usuario detectada: se normaliza a usuario 'default' para autenticación Redis"
+            );
+        }
         Ok(Self {
-            client: redis::Client::open(redis_url)?,
+            client: redis::Client::open(normalized_url)?,
             http: HttpCollector::new(prometheus_url.to_string()),
             last_id: "0-0".to_string(), // Start from the beginning of the stream
         })
+    }
+
+    /// Comprueba conexión y autenticación reales antes de entrar al bucle.
+    pub fn verify_auth(&self) -> RedisResult<String> {
+        let mut connection = self.client.get_connection()?;
+        redis::cmd("PING").query(&mut connection)
     }
 
     pub async fn collect(&mut self) -> Result<Vec<Event>, Box<dyn std::error::Error>> {
@@ -484,5 +571,56 @@ impl Default for Event {
             event_type: String::new(),
             metadata: serde_json::Value::Null,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{normalize_redis_url, redact_sensitive, redis_url_password};
+
+    #[test]
+    fn normalizes_redis_url_without_username() {
+        assert_eq!(
+            normalize_redis_url("redis://:unit-test-password@127.0.0.1:6379/0"),
+            "redis://default:unit-test-password@127.0.0.1:6379/0"
+        );
+        assert_eq!(
+            normalize_redis_url("rediss://:unit-test-password@redis:6380/2?protocol=resp3"),
+            "rediss://default:unit-test-password@redis:6380/2?protocol=resp3"
+        );
+        assert_eq!(
+            normalize_redis_url("redis://default:unit-test-password@redis:6379/0"),
+            "redis://default:unit-test-password@redis:6379/0"
+        );
+        assert_eq!(
+            normalize_redis_url("redis://user:secret@redis:6379/0"),
+            "redis://user:secret@redis:6379/0"
+        );
+        assert_eq!(
+            normalize_redis_url("redis://redis:6379/0"),
+            "redis://redis:6379/0"
+        );
+    }
+
+    #[test]
+    fn extracts_redis_password_without_username() {
+        assert_eq!(
+            redis_url_password("redis://:unit-test-password@redis:6379/0").as_deref(),
+            Some("unit-test-password")
+        );
+        assert_eq!(
+            redis_url_password("redis://user:secret@redis:6379/0").as_deref(),
+            Some("secret")
+        );
+        assert_eq!(redis_url_password("redis://redis:6379/0"), None);
+    }
+
+    #[test]
+    fn redacts_password_and_url_credentials() {
+        let error = "AUTH falló para redis://:unit-test-password@127.0.0.1:6379/0 (password unit-test-password)";
+        let redacted = redact_sensitive(error, Some("unit-test-password"));
+        assert!(!redacted.contains("unit-test-password"));
+        assert!(redacted.contains("redis://<redacted>@127.0.0.1:6379/0"));
+        assert!(redacted.contains("password <redacted>"));
     }
 }
