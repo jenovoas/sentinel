@@ -43,9 +43,6 @@ jobs:
       - name: Set up Rust toolchain
         uses: actions-rust-lang/setup-rust-toolchain@v2
 
-      - name: Install native build dependencies
-        run: sudo apt-get update && sudo apt-get install -y clang libbpf-dev libelf-dev libzstd-dev zlib1g-dev libssl-dev pkg-config
-
       - name: Install backend requirements
         run: uv pip install --python "${{ steps.python-venv.outputs.python-path }}" --no-cache -r backend/requirements.txt
 
