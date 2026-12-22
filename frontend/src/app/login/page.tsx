@@ -72,7 +72,7 @@ export default function LoginPage() {
               <input
                 id="email" name="email" type="email" autoComplete="username" required maxLength={254}
                 value={email} onChange={(event) => setEmail(event.target.value)}
-                className={inputClass} placeholder="usuario@pinguinoseguro.cl"
+                className={inputClass} placeholder="usuario@organizacion.local"
               />
             </div>
           </div>

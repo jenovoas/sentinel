@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import { useAnalytics } from "@/hooks/useAnalytics";
 import { Line } from "react-chartjs-2";
 import {
@@ -25,8 +26,69 @@ ChartJS.register(
   Filler
 );
 
+type SystemLog = {
+  timestamp: string;
+  level: string;
+  unit: string;
+  message: string;
+};
+
+function parseSystemLogs(value: unknown): SystemLog[] {
+  const record = typeof value === "object" && value !== null ? value as Record<string, unknown> : {};
+  if (record.ok !== true) {
+    throw new Error(typeof record.error === "string" ? record.error : "Respuesta de logs no válida");
+  }
+  const raw = Array.isArray(record.logs) ? record.logs : [];
+  return raw.flatMap((item) => {
+    if (typeof item !== "object" || item === null) return [];
+    const log = item as Record<string, unknown>;
+    if (typeof log.timestamp !== "string" || typeof log.message !== "string") return [];
+    return [{
+      timestamp: log.timestamp,
+      level: typeof log.level === "string" ? log.level : "INFO",
+      unit: typeof log.unit === "string" ? log.unit : "sistema",
+      message: log.message,
+    }];
+  });
+}
+
+const formatBytes = (bytes: number): string => {
+  const units = ["B", "KB", "MB", "GB", "TB"];
+  let value = bytes;
+  let index = 0;
+  while (value >= 1024 && index < units.length - 1) {
+    value /= 1024;
+    index++;
+  }
+  return `${value.toFixed(value >= 10 ? 0 : 1)} ${units[index]}`;
+};
+
 export default function AnalyticsPage() {
   const { history, metricsAvailable, anomalies, anomaliesAvailable, storage, loading } = useAnalytics();
+  const [logs, setLogs] = useState<SystemLog[]>([]);
+  const [logsLoading, setLogsLoading] = useState(true);
+  const [logsError, setLogsError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    const loadLogs = async () => {
+      try {
+        const response = await fetch("/api/system-logs?limit=10", { cache: "no-store" });
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        const parsed = parseSystemLogs(await response.json());
+        if (!active) return;
+        setLogs(parsed);
+        setLogsError(null);
+      } catch (cause) {
+        if (!active) return;
+        setLogsError(cause instanceof Error ? cause.message : "No se pudieron cargar los logs");
+      } finally {
+        if (active) setLogsLoading(false);
+      }
+    };
+    void loadLogs();
+    return () => { active = false; };
+  }, []);
 
   // Preparar datos para gráficos
   const chartOptions = {
@@ -70,7 +132,7 @@ export default function AnalyticsPage() {
     labels: history.cpu.map((sample) => new Date(sample.timestamp).toLocaleTimeString('es', { hour: '2-digit', minute: '2-digit' })),
     datasets: [
       {
-        label: 'CPU Cortex',
+        label: 'CPU',
         data: history.cpu.map((sample) => sample.value),
         borderColor: '#22d3ee',
         backgroundColor: 'rgba(34, 211, 238, 0.1)',
@@ -84,7 +146,7 @@ export default function AnalyticsPage() {
     labels: history.memory.map((sample) => new Date(sample.timestamp).toLocaleTimeString('es', { hour: '2-digit', minute: '2-digit' })),
     datasets: [
       {
-        label: 'Memoria Cortex',
+        label: 'Memoria',
         data: history.memory.map((sample) => sample.value),
         borderColor: '#34d399',
         backgroundColor: 'rgba(52, 211, 153, 0.1)',
@@ -98,7 +160,7 @@ export default function AnalyticsPage() {
     labels: history.gpu.map((sample) => new Date(sample.timestamp).toLocaleTimeString('es', { hour: '2-digit', minute: '2-digit' })),
     datasets: [
       {
-        label: 'GPU Cortex',
+        label: 'GPU',
         data: history.gpu.map((sample) => sample.value),
         borderColor: '#a78bfa',
         backgroundColor: 'rgba(167, 139, 250, 0.1)',
@@ -117,10 +179,9 @@ export default function AnalyticsPage() {
     cpu: summarize(history.cpu.map((sample) => sample.value)),
     memory: summarize(history.memory.map((sample) => sample.value)),
     gpu: summarize(history.gpu.map((sample) => sample.value)),
-    wifi: { current: null, avg: null, max: null, ssid: "No disponible" },
   };
   const formatPercent = (value: number | null) =>
-    value === null ? "No disponible" : `${value.toFixed(1)}%`;
+    value === null ? "No informado" : `${value.toFixed(1)}%`;
 
   if (loading) {
     return (
@@ -137,6 +198,8 @@ export default function AnalyticsPage() {
     );
   }
 
+  const storageAvailable = storage?.available === true;
+
   return (
     <main className="min-h-screen relative overflow-hidden bg-gradient-to-br from-slate-950 via-slate-900 to-slate-950 text-gray-100">
       <div
@@ -151,12 +214,12 @@ export default function AnalyticsPage() {
             Analytics Dashboard
           </h1>
           <p className="text-gray-300 mt-2 max-w-2xl">
-            Historial de CPU y RAM recolectado por Cortex; GPU, WiFi y logs externos no disponibles en este contrato.
+            Historial de CPU y RAM del backend de analítica; GPU no expuesta en este contrato y logs del sistema leídos de /api/system-logs.
           </p>
         </header>
 
         {/* Stats Cards */}
-        <section className="grid gap-4 md:grid-cols-4 mb-8">
+        <section className="grid gap-4 md:grid-cols-3 mb-8">
           <StatCard
             label="CPU Actual"
             value={formatPercent(stats.cpu.current)}
@@ -184,30 +247,40 @@ export default function AnalyticsPage() {
             ]}
             color="purple"
           />
-          <StatCard
-            label="WiFi"
-            value={formatPercent(stats.wifi.current)}
-            stats={[
-              { label: "Promedio", value: formatPercent(stats.wifi.avg) },
-              { label: "Red", value: stats.wifi.ssid },
-            ]}
-            color="orange"
-          />
         </section>
 
         {/* Charts Grid */}
         <section className="grid gap-6 md:grid-cols-2">
-          <ChartCard title="CPU" subtitle="Muestras del runtime Cortex">
-            {history.cpu.length ? <Line data={cpuData} options={chartOptions} /> : <p className="text-sm text-gray-400">{metricsAvailable ? "Sin muestras disponibles" : "Fuente Cortex no disponible"}</p>}
+          <ChartCard title="CPU" subtitle="Muestras del backend de analítica">
+            {history.cpu.length ? <Line data={cpuData} options={chartOptions} /> : <p className="text-sm text-gray-400">{metricsAvailable ? "Sin muestras disponibles" : "Muestra de CPU no disponible"}</p>}
           </ChartCard>
-          <ChartCard title="Memoria" subtitle="Muestras del runtime Cortex">
-            {history.memory.length ? <Line data={memoryData} options={chartOptions} /> : <p className="text-sm text-gray-400">{metricsAvailable ? "Sin muestras disponibles" : "Fuente Cortex no disponible"}</p>}
+          <ChartCard title="Memoria" subtitle="Muestras del backend de analítica">
+            {history.memory.length ? <Line data={memoryData} options={chartOptions} /> : <p className="text-sm text-gray-400">{metricsAvailable ? "Sin muestras disponibles" : "Muestra de memoria no disponible"}</p>}
           </ChartCard>
-          <ChartCard title="GPU" subtitle="No expuesta por Cortex">
-            {history.gpu.length ? <Line data={gpuData} options={chartOptions} /> : <p className="text-sm text-gray-400">No disponible en Cortex</p>}
+          <ChartCard title="GPU" subtitle="No expuesta en las muestras actuales">
+            {history.gpu.length ? <Line data={gpuData} options={chartOptions} /> : <p className="text-sm text-gray-400">GPU no informada por el backend</p>}
           </ChartCard>
-          <ChartCard title="WiFi" subtitle="No expuesto por Cortex">
-            <p className="text-sm text-gray-400">No disponible</p>
+          <ChartCard title="Logs del sistema" subtitle="Eventos devueltos por /api/system-logs">
+            {logsLoading ? (
+              <p className="text-sm text-gray-400">Cargando logs…</p>
+            ) : logsError ? (
+              <p role="alert" className="text-sm text-rose-300">No se pudieron cargar los logs del sistema: {logsError}</p>
+            ) : logs.length === 0 ? (
+              <p className="text-sm text-gray-400">Sin eventos de log disponibles en esta lectura.</p>
+            ) : (
+              <div className="space-y-2 max-h-64 overflow-y-auto">
+                {logs.map((log, index) => (
+                  <div key={`${log.timestamp}-${index}`} className="bg-white/5 rounded-lg p-3 border border-white/10">
+                    <div className="flex items-center justify-between gap-2 mb-1 text-xs">
+                      <span className="font-mono text-cyan-300">{log.level}</span>
+                      <span className="text-gray-400">{log.timestamp}</span>
+                    </div>
+                    <p className="text-xs text-gray-300 break-words">{log.message}</p>
+                    <p className="text-[11px] text-gray-500 mt-1">{log.unit}</p>
+                  </div>
+                ))}
+              </div>
+            )}
           </ChartCard>
         </section>
 
@@ -216,21 +289,21 @@ export default function AnalyticsPage() {
           <div className="rounded-2xl border border-white/5 bg-white/5 backdrop-blur-xl p-6">
             <h3 className="text-xl font-semibold text-white mb-4">Anomalías Detectadas</h3>
             {!anomaliesAvailable ? (
-              <p className="text-gray-400 text-sm">La fuente de métricas para anomalías no está disponible</p>
+              <p className="text-gray-400 text-sm">La fuente de anomalías no está disponible</p>
             ) : anomalies.length === 0 ? (
-              <p className="text-gray-400 text-sm">No hay anomalías activas en la lectura actual de CPU/RAM</p>
+              <p className="text-gray-400 text-sm">No hay anomalías activas en la lectura actual</p>
             ) : (
               <div className="space-y-2 max-h-64 overflow-y-auto">
                 {anomalies.slice(0, 5).map((a, i) => (
-                  <div key={i} className="bg-white/5 rounded-lg p-3 border border-rose-500/20">
+                  <div key={`${a.id}-${i}`} className="bg-white/5 rounded-lg p-3 border border-rose-500/20">
                     <div className="flex items-center justify-between mb-1">
-                      <span className="text-sm font-medium text-rose-300">{a.metric}</span>
+                      <span className="text-sm font-medium text-rose-300">{a.title || a.metric}</span>
                       <span className="text-xs text-gray-400">
                         {new Date(a.timestamp).toLocaleString('es')}
                       </span>
                     </div>
                     <p className="text-xs text-gray-400">
-                      Valor: {a.metricValue != null ? a.metricValue.toFixed(2) : 'N/A'}%
+                      Tipo: {a.type} · Valor: {a.metricValue != null ? a.metricValue.toFixed(2) : 'No informado'}
                     </p>
                   </div>
                 ))}
@@ -239,28 +312,19 @@ export default function AnalyticsPage() {
           </div>
 
           <div className="rounded-2xl border border-white/5 bg-white/5 backdrop-blur-xl p-6">
-            <h3 className="text-xl font-semibold text-white mb-4">Logs del sistema</h3>
-            <p className="text-sm text-gray-400">
-              Cortex no expone un feed de logs del host para esta vista. Los logs permanecen como no disponibles;
-              la ausencia de feed no significa que no haya eventos.
-            </p>
-          </div>
-        </section>
-
-        {/* Storage Summary */}
-        <section className="mt-6">
-          <div className="rounded-2xl border border-white/5 bg-white/5 backdrop-blur-xl p-6">
             <h3 className="text-xl font-semibold text-white mb-4">Storage Summary</h3>
-            {storage ? (
+            {storage && storageAvailable ? (
               <div className="space-y-3">
                 <div className="flex justify-between items-center">
-                  <span className="text-gray-300">Muestras en memoria (no persistentes)</span>
-                  <span className="text-2xl font-semibold text-cyan-400">{storage.metrics_count}</span>
+                  <span className="text-gray-300">Muestras almacenadas</span>
+                  <span className="text-2xl font-semibold text-cyan-400">
+                    {storage.metrics_count != null ? storage.metrics_count.toLocaleString() : "No informado"}
+                  </span>
                 </div>
                 <div className="flex justify-between items-center">
                   <span className="text-gray-300">Anomalías totales</span>
                   <span className="text-2xl font-semibold text-rose-400">
-                    {storage.anomalies_count ?? "No disponible"}
+                    {storage.anomalies_count != null ? storage.anomalies_count.toLocaleString() : "No informado"}
                   </span>
                 </div>
                 <div className="flex justify-between items-center">
@@ -272,21 +336,25 @@ export default function AnalyticsPage() {
                   </span>
                 </div>
                 <div className="flex justify-between items-center">
-                  <span className="text-gray-300">Retención en memoria</span>
+                  <span className="text-gray-300">Retención</span>
                   <span className="text-sm text-gray-400">
-                    {storage.metrics_count} / {storage.retention_capacity} muestras
+                    {storage.retention_capacity != null
+                      ? `${storage.metrics_count != null ? storage.metrics_count.toLocaleString() : "No informado"} / ${storage.retention_capacity.toLocaleString()} muestras`
+                      : storage.metrics_count != null
+                        ? `${storage.metrics_count.toLocaleString()} muestras (capacidad no informada)`
+                        : "No informado"}
                   </span>
                 </div>
                 <div className="mt-4 pt-4 border-t border-white/10">
                   <p className="text-xs text-gray-400">
-                    Almacenamiento: {storage.storage_type}; persistencia: {storage.persisted ? "activa" : "no persistente"}.
-                    {storage.db_size_bytes == null ? " Tamaño de base de datos: no disponible." : ` Tamaño DB: ${storage.db_size_bytes} bytes.`}
+                    Almacenamiento: {storage.storage_type ?? "tipo no informado"}; persistencia: {storage.persisted === true ? "activa" : storage.persisted === false ? "no persistente" : "no informada"}.
+                    {storage.db_size_bytes == null ? " Tamaño de base de datos: no informado." : ` Tamaño DB: ${formatBytes(storage.db_size_bytes)}.`}
                   </p>
                 </div>
               </div>
             ) : (
               <p className="text-gray-400 text-sm">
-                {loading ? "Cargando información de almacenamiento..." : "Resumen de almacenamiento no disponible"}
+                {loading ? "Cargando información de almacenamiento..." : "Resumen de almacenamiento no disponible en esta lectura"}
               </p>
             )}
           </div>

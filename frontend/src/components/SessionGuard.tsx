@@ -3,7 +3,6 @@
 import { useEffect, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { Navigation } from "@/components/Navigation";
-import { WipModal } from "@/components/WipModal";
 
 type SessionState = "checking" | "anonymous" | "authenticated";
 
@@ -47,5 +46,5 @@ export function SessionGuard({ children }: { children: React.ReactNode }) {
   if (state !== "authenticated") {
     return <div className="min-h-screen flex items-center justify-center bg-slate-950 text-slate-300" role="status" aria-live="polite"><p>Comprobando sesión…</p></div>;
   }
-  return <><WipModal /><Navigation isSuperuser={isSuperuser} /><main style={{ paddingTop: "72px" }}>{children}</main></>;
+  return <><Navigation isSuperuser={isSuperuser} /><main style={{ paddingTop: "72px" }}>{children}</main></>;
 }

@@ -7,7 +7,7 @@ const inter = Inter({ subsets: ["latin"] });
 
 export const metadata: Metadata = {
   title: "Sentinel — Panel de control",
-  description: "Interfaz de Sentinel Cortex para métricas, runtime y verificación TruthSync.",
+  description: "Interfaz de Sentinel para métricas, runtime y consultas al asistente IA local.",
 };
 
 export default function RootLayout({

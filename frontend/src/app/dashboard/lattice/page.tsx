@@ -205,7 +205,7 @@ export default function LatticeDashboardPage() {
 
                 <div className="p-3 bg-black/40 rounded-2xl border border-white/5 space-y-1">
                   <div className="text-[10px] text-gray-500 uppercase">Frecuencia Base</div>
-                  <div className="text-gray-300">1;32,2,24 (Plimpton Fila 12)</div>
+                  <div className="text-gray-400">No informada por el backend</div>
                 </div>
               </div>
             ) : (
