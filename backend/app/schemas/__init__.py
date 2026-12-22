@@ -32,8 +32,9 @@ class TenantResponse(BaseModel):
     name: str
     slug: str
     is_active: bool
-    created_at: datetime
-    updated_at: datetime
+    # Legacy tenant rows can predate timestamp defaults and carry NULLs.
+    created_at: Optional[datetime] = None
+    updated_at: Optional[datetime] = None
 
     class Config:
         from_attributes = True

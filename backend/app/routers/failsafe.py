@@ -30,6 +30,8 @@ logger = logging.getLogger(__name__)
 
 N8N_BASE_URL = os.getenv("N8N_BASE_URL", "http://n8n:5678")
 N8N_WEBHOOK_TOKEN = os.getenv("N8N_WEBHOOK_TOKEN", "")
+CORTEX_URL = os.getenv("CORTEX_URL", "http://cortex:8000").rstrip("/")
+QHC_STATUS_TIMEOUT_SECONDS = 1.5
 
 # ============================================================================
 # MODELS
@@ -122,6 +124,33 @@ async def send_to_n8n(playbook: str, event_data: Dict[str, Any]) -> bool:
         return False
 
 
+async def get_qhc_sync() -> Dict[str, Any]:
+    """Read the real QHC synchronization state exposed by Sentinel Cortex."""
+    unavailable = {"connected": False, "stale": True, "tick": None}
+    try:
+        async with httpx.AsyncClient(timeout=QHC_STATUS_TIMEOUT_SECONDS) as client:
+            response = await client.get(f"{CORTEX_URL}/api/v1/qhc/status")
+        if response.status_code != 200:
+            logger.warning("Cortex QHC status returned HTTP %s", response.status_code)
+            return unavailable
+        data = response.json()
+        if not isinstance(data, dict):
+            return unavailable
+
+        connected = data.get("connected") is True
+        stale = data.get("stale", True) is True
+        snapshot = data.get("snapshot")
+        tick = snapshot.get("tick") if isinstance(snapshot, dict) else None
+        if not isinstance(tick, int) or isinstance(tick, bool):
+            tick = None
+        if not connected or stale:
+            tick = None
+        return {"connected": connected, "stale": stale, "tick": tick}
+    except Exception as exc:
+        logger.warning("Cortex QHC status unavailable: %s", exc)
+        return unavailable
+
+
 # ============================================================================
 # API ENDPOINTS
 # ============================================================================
@@ -192,13 +221,18 @@ async def get_failsafe_status():
     
     # TODO: Connect to Redis/Postgres for real execution history
     # Returning clean initializing state to avoid fake metrics
+    qhc_sync = await get_qhc_sync()
     return {
+        "available": True,
         "status": "initializing",
         "last_auto_remediation": None,
         "active_playbooks": len(PLAYBOOK_WEBHOOKS),
         "success_rate_30d": 0.0,
         "total_executions": 0,
-        "playbooks": []
+        "playbooks": [],
+        "qhc_sync": qhc_sync,
+        "playbook_metrics_available": False,
+        "execution_history_available": False,
     }
 
 

@@ -106,6 +106,21 @@ async def get_db_health() -> Dict[str, Any]:
     except Exception as exc:
         return {"status": "unhealthy", "error": str(exc)[:200]}
 
+
+def get_database_contract(db_health: Dict[str, Any]) -> Dict[str, Any]:
+    """Expose DB health and hostname without credentials or connection URLs."""
+    try:
+        host = engine.url.host
+    except Exception:
+        host = None
+    status = db_health.get("status", "unhealthy")
+    return {
+        "available": status == "healthy",
+        "status": status,
+        "type": "postgresql",
+        "host": host,
+    }
+
 async def check_thresholds_and_log(db_stats: Dict[str, Any], sys_metrics: Dict[str, Any]) -> None:
     """Registra sobreconsumo en LOG_PATH; nunca lanza."""
     try:
@@ -211,6 +226,7 @@ async def get_dashboard_snapshot() -> Dict[str, Any]:
     return {
         "timestamp": datetime.utcnow().isoformat() + "Z",
         "db_health": db_health,
+        "database": get_database_contract(db_health),
         "db_stats": db_stats,
         "db_activity": db_activity,
         "system": sys_metrics,
