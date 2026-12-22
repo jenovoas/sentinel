@@ -5,6 +5,8 @@ use crate::models::{Event, EventSource, Severity};
 use chrono::Utc;
 use redis::{Commands, RedisResult};
 use reqwest::Client;
+use serde_json::Value;
+use std::fmt;
 use uuid::Uuid;
 
 /// Normaliza `redis://:password@host` a `redis://default:password@host`.
@@ -102,6 +104,113 @@ fn parse_prometheus_integer(value: &str) -> Option<u64> {
     parse_prometheus_scaled(value, 1)
 }
 
+/// Error de un colector HTTP con contexto útil cuando el servicio responde
+/// con un cuerpo de error no JSON (por ejemplo, LogQL inválido en Loki).
+#[derive(Debug)]
+pub enum CollectorError {
+    Request(reqwest::Error),
+    HttpStatus {
+        endpoint: String,
+        status: u16,
+        body: String,
+    },
+    InvalidJson {
+        endpoint: String,
+        status: u16,
+        body: String,
+        parse_error: String,
+    },
+}
+
+impl fmt::Display for CollectorError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Request(error) => write!(f, "error de transporte HTTP: {error}"),
+            Self::HttpStatus {
+                endpoint,
+                status,
+                body,
+            } => write!(f, "HTTP {status} en {endpoint}: {}", response_snippet(body)),
+            Self::InvalidJson {
+                endpoint,
+                status,
+                body,
+                parse_error,
+            } => write!(
+                f,
+                "respuesta JSON inválida en {endpoint} (HTTP {status}): {parse_error}; cuerpo: {}",
+                response_snippet(body)
+            ),
+        }
+    }
+}
+
+impl std::error::Error for CollectorError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            Self::Request(error) => Some(error),
+            Self::HttpStatus { .. } | Self::InvalidJson { .. } => None,
+        }
+    }
+}
+
+impl From<reqwest::Error> for CollectorError {
+    fn from(error: reqwest::Error) -> Self {
+        Self::Request(error)
+    }
+}
+
+const ERROR_BODY_PREVIEW_CHARS: usize = 512;
+
+fn response_snippet(body: &str) -> String {
+    let snippet: String = body
+        .chars()
+        .take(ERROR_BODY_PREVIEW_CHARS)
+        .map(|c| if c.is_whitespace() { ' ' } else { c })
+        .collect();
+    let snippet = snippet.trim();
+    if snippet.is_empty() {
+        "<vacío>".to_string()
+    } else if body.chars().count() > ERROR_BODY_PREVIEW_CHARS {
+        format!("{snippet}…")
+    } else {
+        snippet.to_string()
+    }
+}
+
+fn decode_json_response(
+    endpoint: &str,
+    status: reqwest::StatusCode,
+    body: &str,
+) -> Result<Value, CollectorError> {
+    if !status.is_success() {
+        return Err(CollectorError::HttpStatus {
+            endpoint: endpoint.to_string(),
+            status: status.as_u16(),
+            body: body.to_string(),
+        });
+    }
+    serde_json::from_str(body).map_err(|error| CollectorError::InvalidJson {
+        endpoint: endpoint.to_string(),
+        status: status.as_u16(),
+        body: body.to_string(),
+        parse_error: error.to_string(),
+    })
+}
+
+fn build_query_params(endpoint: &str, query: &str, now_ns: i64) -> Vec<(&'static str, String)> {
+    let mut params = vec![("query", query.to_string())];
+    if endpoint.ends_with("/query_range") {
+        let start_ns = now_ns - 300_000_000_000; // 5 min en nanosegundos
+        params.push(("start", start_ns.to_string()));
+        params.push(("end", now_ns.to_string()));
+    } else if endpoint.starts_with("/loki/") {
+        // La API instantánea de Loki espera `time` en nanosegundos, no `start`/`end`.
+        params.push(("time", now_ns.to_string()));
+    }
+    params
+}
+
 /// Un colector genérico para realizar consultas HTTP a servicios como Loki o Prometheus.
 struct HttpCollector {
     client: Client,
@@ -119,29 +228,34 @@ impl HttpCollector {
     /// Realiza una consulta GET a un endpoint específico, acotada por defecto
     /// a los últimos 5 minutos: el colector es un poller periódico y no debe
     /// re-escanear horas de historial en cada tick (tormenta de queries).
-    async fn query(
-        &self,
-        endpoint: &str,
-        query: &str,
-    ) -> Result<serde_json::Value, reqwest::Error> {
-        let end_ns = std::time::SystemTime::now()
+    async fn query(&self, endpoint: &str, query: &str) -> Result<Value, CollectorError> {
+        let now_ns = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .map(|d| d.as_nanos() as i64)
             .unwrap_or(0);
-        let start_ns = end_ns - 300_000_000_000; // 5 min en nanosegundos
         let url = format!("{}{}", self.base_url, endpoint);
-        let response = self
-            .client
-            .get(&url)
-            .query(&[
-                ("query", query),
-                ("start", &start_ns.to_string()),
-                ("end", &end_ns.to_string()),
-            ])
-            .send()
-            .await?;
-        response.json().await
+        let params = build_query_params(endpoint, query, now_ns);
+        let response = self.client.get(&url).query(&params).send().await?;
+        let status = response.status();
+        let body = response.text().await?;
+        decode_json_response(endpoint, status, &body)
     }
+}
+
+/// Consulta LogQL para contar respuestas 5xx de Nginx en los últimos 5 min.
+/// El rango `[5m]` va después del pipeline de filtros y el regex usa string
+/// cruda con backticks para no escapar `\.` dentro de comillas LogQL.
+const NGINX_5XX_QUERY: &str =
+    r#"sum(count_over_time({container_name="sentinel-nginx"} |~ `HTTP/1\.[01]" 5[0-9]{2}` [5m]))"#;
+const LOKI_INSTANT_QUERY_ENDPOINT: &str = "/loki/api/v1/query";
+
+fn parse_nginx_5xx_count(json: &Value) -> u64 {
+    json["data"]["result"]
+        .as_array()
+        .and_then(|results| results.first())
+        .and_then(|first_result| first_result["value"][1].as_str())
+        .and_then(|value_str| value_str.parse::<u64>().ok())
+        .unwrap_or(0)
 }
 
 impl LokiCollector {
@@ -151,7 +265,7 @@ impl LokiCollector {
         }
     }
 
-    pub async fn collect_logs(&self) -> Result<Vec<Event>, reqwest::Error> {
+    pub async fn collect_logs(&self) -> Result<Vec<Event>, CollectorError> {
         let mut events = Vec::new();
         // LogQL para buscar intentos de login fallidos en los logs del sistema
         // alpine_fenix: Alpine usa syslog (Promtail) en lugar de systemd-journal
@@ -183,43 +297,33 @@ impl LokiCollector {
         Ok(events)
     }
 
-    pub async fn collect_metrics(&self) -> Result<Vec<Event>, reqwest::Error> {
+    pub async fn collect_metrics(&self) -> Result<Vec<Event>, CollectorError> {
         let mut events = Vec::new();
-
-        // LogQL para contar errores 5xx de Nginx en los últimos 5 minutos
-        let nginx_5xx_query = r#"sum(count_over_time({container_name="sentinel-nginx"}[5m] |~ "HTTP/1\.[01]\" 5[0-9]{2}"))"#;
 
         let json = self
             .http
-            .query("/loki/api/v1/query", nginx_5xx_query)
+            .query(LOKI_INSTANT_QUERY_ENDPOINT, NGINX_5XX_QUERY)
             .await?;
 
-        if let Some(results) = json["data"]["result"].as_array() {
-            if let Some(first_result) = results.first() {
-                if let Some(value_str) = first_result["value"][1].as_str() {
-                    if let Ok(count) = value_str.parse::<u64>() {
-                        if count > 0 {
-                            events.push(Event {
-                                event_type: "nginx_5xx_spike".to_string(),
-                                source: EventSource::Prometheus, // Actúa como una métrica
-                                severity: Severity::High,
-                                metadata: serde_json::json!({
-                                    "count": count,
-                                    "timespan_minutes": 5
-                                }),
-                                ..Default::default()
-                            });
-                        }
-                    }
-                }
-            }
+        let count = parse_nginx_5xx_count(&json);
+        if count > 0 {
+            events.push(Event {
+                event_type: "nginx_5xx_spike".to_string(),
+                source: EventSource::Prometheus, // Actúa como una métrica
+                severity: Severity::High,
+                metadata: serde_json::json!({
+                    "count": count,
+                    "timespan_minutes": 5
+                }),
+                ..Default::default()
+            });
         }
         Ok(events)
     }
 
     /// Nervio A: consulta Loki por eventos de auditd (sudo y acceso a archivos sensibles).
     /// Independiente de Nervio B — no comparte estado ni conoce sus resultados.
-    pub async fn collect_auditd(&self) -> Result<Vec<Event>, reqwest::Error> {
+    pub async fn collect_auditd(&self) -> Result<Vec<Event>, CollectorError> {
         let mut events = Vec::new();
 
         // Sudo commands ejecutados
@@ -289,7 +393,7 @@ impl PrometheusCollector {
         }
     }
 
-    pub async fn collect(&self) -> Result<Vec<Event>, reqwest::Error> {
+    pub async fn collect(&self) -> Result<Vec<Event>, CollectorError> {
         let mut events = Vec::new();
 
         // Ejemplo: Query para CPU alto
@@ -322,7 +426,7 @@ impl PrometheusCollector {
         Ok(events)
     }
 
-    pub async fn collect_redis_metrics(&self) -> Result<Vec<Event>, reqwest::Error> {
+    pub async fn collect_redis_metrics(&self) -> Result<Vec<Event>, CollectorError> {
         let mut events = Vec::new();
         let redis_memory_query = "redis_memory_used_bytes";
 
@@ -351,7 +455,7 @@ impl PrometheusCollector {
         Ok(events)
     }
 
-    pub async fn collect_thermal_metrics(&self) -> Result<Vec<Event>, reqwest::Error> {
+    pub async fn collect_thermal_metrics(&self) -> Result<Vec<Event>, CollectorError> {
         let mut events = Vec::new();
         // Query de temperatura (promedio de todos los sensores hwmon)
         let temp_query = "avg(node_hwmon_temp_celsius)";
@@ -513,7 +617,7 @@ impl NervioBCollector {
         }
     }
 
-    pub async fn collect(&self) -> Result<Vec<Event>, reqwest::Error> {
+    pub async fn collect(&self) -> Result<Vec<Event>, CollectorError> {
         let mut events = Vec::new();
 
         // Query 1: Servicios caídos (up == 0)
@@ -576,7 +680,10 @@ impl Default for Event {
 
 #[cfg(test)]
 mod tests {
-    use super::{normalize_redis_url, redact_sensitive, redis_url_password};
+    use super::{
+        build_query_params, decode_json_response, normalize_redis_url, parse_nginx_5xx_count,
+        redact_sensitive, redis_url_password, NGINX_5XX_QUERY,
+    };
 
     #[test]
     fn normalizes_redis_url_without_username() {
@@ -622,5 +729,135 @@ mod tests {
         assert!(!redacted.contains("unit-test-password"));
         assert!(redacted.contains("redis://<redacted>@127.0.0.1:6379/0"));
         assert!(redacted.contains("password <redacted>"));
+    }
+
+    #[test]
+    fn nginx_5xx_query_uses_raw_regex_and_range_after_pipeline() {
+        assert_eq!(
+            NGINX_5XX_QUERY,
+            r#"sum(count_over_time({container_name="sentinel-nginx"} |~ `HTTP/1\.[01]" 5[0-9]{2}` [5m]))"#
+        );
+        assert!(!NGINX_5XX_QUERY.contains(r#"[5m] |~"#));
+    }
+
+    #[test]
+    fn instant_loki_query_sends_time_not_range_bounds() {
+        let now_ns = 1_700_000_000_000_000_000_i64;
+        let params = build_query_params("/loki/api/v1/query", NGINX_5XX_QUERY, now_ns);
+        let get = |key: &str| {
+            params
+                .iter()
+                .find(|(name, _)| *name == key)
+                .map(|(_, value)| value.as_str())
+        };
+        assert_eq!(get("query"), Some(NGINX_5XX_QUERY));
+        assert_eq!(get("time"), Some("1700000000000000000"));
+        assert_eq!(get("start"), None);
+        assert_eq!(get("end"), None);
+    }
+
+    #[test]
+    fn range_query_sends_start_and_end_bounds() {
+        let end_ns = 1_700_000_300_000_000_000_i64;
+        let params = build_query_params("/loki/api/v1/query_range", "{job=\"syslog\"}", end_ns);
+        let get = |key: &str| {
+            params
+                .iter()
+                .find(|(name, _)| *name == key)
+                .map(|(_, value)| value.as_str())
+        };
+        assert_eq!(get("start"), Some("1700000000000000000"));
+        assert_eq!(get("end"), Some("1700000300000000000"));
+        assert_eq!(get("time"), None);
+    }
+
+    #[test]
+    fn prometheus_instant_query_omits_loki_time_parameter() {
+        let params = build_query_params("/api/v1/query", "up == 0", 1_700_000_000_000_000_000);
+        let get = |key: &str| {
+            params
+                .iter()
+                .find(|(name, _)| *name == key)
+                .map(|(_, value)| value.as_str())
+        };
+        assert_eq!(get("query"), Some("up == 0"));
+        assert_eq!(get("time"), None);
+        assert_eq!(get("start"), None);
+        assert_eq!(get("end"), None);
+    }
+
+    #[test]
+    fn parses_nginx_5xx_count_from_loki_vector_response() {
+        let with_value = serde_json::json!({
+            "status": "success",
+            "data": {
+                "resultType": "vector",
+                "result": [{"metric": {}, "value": [1700000000, "12"]}]
+            }
+        });
+        assert_eq!(parse_nginx_5xx_count(&with_value), 12);
+
+        let empty = serde_json::json!({
+            "status": "success",
+            "data": {"resultType": "vector", "result": []}
+        });
+        assert_eq!(parse_nginx_5xx_count(&empty), 0);
+
+        let zero = serde_json::json!({
+            "data": {"result": [{"metric": {}, "value": [1700000000, "0"]}]}
+        });
+        assert_eq!(parse_nginx_5xx_count(&zero), 0);
+    }
+
+    #[test]
+    fn non_json_http_error_includes_status_and_body() {
+        let error = decode_json_response(
+            "/loki/api/v1/query",
+            reqwest::StatusCode::BAD_REQUEST,
+            "parse error at line 1, col 62: invalid char escape",
+        )
+        .expect_err("HTTP 400 debe devolver error");
+        let message = error.to_string();
+        assert!(message.contains("HTTP 400"));
+        assert!(message.contains("/loki/api/v1/query"));
+        assert!(message.contains("parse error at line 1, col 62: invalid char escape"));
+        assert!(!message.contains("error decoding response body"));
+    }
+
+    #[test]
+    fn invalid_json_success_response_is_informative() {
+        let error = decode_json_response(
+            "/api/v1/query",
+            reqwest::StatusCode::OK,
+            "<html>bad gateway</html>",
+        )
+        .expect_err("cuerpo no JSON debe devolver error");
+        let message = error.to_string();
+        assert!(message.contains("respuesta JSON inválida"));
+        assert!(message.contains("<html>bad gateway</html>"));
+    }
+
+    #[test]
+    fn valid_json_response_is_decoded() {
+        let value = decode_json_response(
+            "/loki/api/v1/query",
+            reqwest::StatusCode::OK,
+            r#"{"status":"success","data":{"result":[]}}"#,
+        )
+        .expect("JSON válido debe decodificarse");
+        assert_eq!(value["status"], "success");
+    }
+
+    #[test]
+    fn collector_error_keeps_redaction_working() {
+        let error = decode_json_response(
+            "/loki/api/v1/query",
+            reqwest::StatusCode::BAD_GATEWAY,
+            "fallo con redis://:unit-test-password@127.0.0.1:6379/0",
+        )
+        .expect_err("HTTP 502 debe devolver error");
+        let redacted = redact_sensitive(&error.to_string(), Some("unit-test-password"));
+        assert!(!redacted.contains("unit-test-password"));
+        assert!(redacted.contains("redis://<redacted>@127.0.0.1:6379/0"));
     }
 }
