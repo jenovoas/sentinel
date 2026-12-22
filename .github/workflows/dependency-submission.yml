@@ -18,9 +18,11 @@ concurrency:
 
 jobs:
   submit-npm-dependencies:
-    runs-on: ubuntu-24.04
+    runs-on: [self-hosted, luna]
     steps:
       - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
       - uses: advanced-security/component-detection-dependency-submission-action@a02aeda7a175ad4dd38a13c4d3ff2df9da8f2cf0
         with:
           filePath: frontend

@@ -15,7 +15,8 @@ permissions:
 
 jobs:
   analyze:
-    runs-on: ubuntu-24.04
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: [self-hosted, luna]
     timeout-minutes: 45
     strategy:
       fail-fast: false
@@ -27,6 +28,8 @@ jobs:
             build-mode: none
     steps:
       - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
       - uses: github/codeql-action/init@v4
         with:
           languages: ${{ matrix.language }}
