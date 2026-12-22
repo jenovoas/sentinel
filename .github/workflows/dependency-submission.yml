@@ -18,7 +18,7 @@ concurrency:
 
 jobs:
   submit-npm-dependencies:
-    runs-on: [self-hosted, luna]
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7.0.1
         with:

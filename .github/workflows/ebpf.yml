@@ -10,12 +10,16 @@ permissions:
 
 jobs:
   ebpf:
-    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
-    runs-on: [self-hosted, luna]
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang llvm libelf-dev libbpf-dev build-essential linux-headers-$(uname -r)
 
       - name: Build eBPF programs
         run: make -C ebpf
