@@ -198,6 +198,9 @@ services:
       NODE_ENV: production
       SENTINEL_BACKEND_URL: http://backend:8000
       CORTEX_INTERNAL_URL: http://cortex:8000
+      # Local HTTP dev only: same-origin HTTP is accepted solely for loopback
+      # hosts when this explicit flag is set. Keep unset/false remotely.
+      SENTINEL_ALLOW_HTTP_LOCAL: "1"
       PORT: "3000"
     ports:
       - "127.0.0.1:3000:3000"

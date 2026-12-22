@@ -5,32 +5,13 @@ import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "@/com
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import Link from "next/link";
+import { parseMetricsRecent, type MetricsRecent } from "@/lib/contracts";
 
 type MetricTab = "overview" | "host" | "database" | "network" | "ai";
 
-type MetricSample = {
-    sampled_at: string;
-    cpu_percent: number | null;
-    memory_percent: number | null;
-    memory_used_mb: number | null;
-    gpu_percent: number | null;
-    network_bytes_sent: number | null;
-    network_bytes_recv: number | null;
-    db_connections_active: number | null;
-    db_locks: number | null;
-};
-
-type MetricsResponse = {
-    available: boolean;
-    persisted: boolean;
-    sample_count: number;
-    retention_capacity: number;
-    samples: MetricSample[];
-};
-
 export default function MetricsPage() {
     const [activeTab, setActiveTab] = useState<MetricTab>("overview");
-    const [metrics, setMetrics] = useState<MetricsResponse | null>(null);
+    const [metrics, setMetrics] = useState<MetricsRecent | null>(null);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
 
@@ -40,7 +21,7 @@ export default function MetricsPage() {
             try {
                 const response = await fetch("/api/v1/analytics/metrics/recent?hours=24&limit=200", { cache: "no-store" });
                 if (!response.ok) throw new Error(`HTTP ${response.status}`);
-                const result = (await response.json()) as MetricsResponse;
+                const result = parseMetricsRecent(await response.json());
                 if (!active) return;
                 setMetrics(result);
                 setError(null);
@@ -71,11 +52,11 @@ export default function MetricsPage() {
     const getTabDescription = (tab: MetricTab): string => {
         switch (tab) {
             case "overview":
-                return "Últimas métricas del host reportadas por Cortex";
+                return "Últimas métricas del host reportadas por el backend";
             case "host":
-                return "CPU y memoria del host; disco y GPU no disponibles en este contrato";
+                return "CPU y memoria del host; disco y GPU pueden no estar informados en esta respuesta";
             case "database":
-                return "Conexiones y locks solo cuando Cortex informa esos campos";
+                return "Conexiones y locks solo cuando el backend informa esos campos";
             case "network":
                 return "Bytes enviados y recibidos entre muestras consecutivas";
             case "ai":
@@ -109,6 +90,14 @@ export default function MetricsPage() {
         }
     })();
 
+    const persistenceLabel = metrics
+        ? metrics.persisted === true
+            ? "persistente"
+            : metrics.persisted === false
+                ? "solo memoria"
+                : "persistencia no informada"
+        : "No informado";
+
     return (
         <main className="min-h-screen bg-gradient-to-br from-slate-950 via-slate-900 to-slate-950 text-gray-100">
             <div
@@ -126,11 +115,11 @@ export default function MetricsPage() {
                                 Technical Metrics
                             </h1>
                             <p className="text-gray-300 mt-2 max-w-2xl">
-                                Muestras reales recolectadas por Cortex; las métricas no expuestas se indican como N/D.
+                                Muestras reales del backend de analítica; los campos no informados se muestran como «No informado».
                             </p>
                         </div>
                         <Link href="/dashboard">
-                            <Button variant="outline">← Back to Dashboard</Button>
+                            <Button variant="outline">← Volver al panel</Button>
                         </Link>
                     </div>
                 </header>
@@ -140,10 +129,15 @@ export default function MetricsPage() {
                     <div className="flex items-start gap-3">
                         <span className="text-2xl">ℹ️</span>
                         <div>
-                            <p className="text-cyan-400 font-semibold mb-1">Fuente: Cortex</p>
+                            <p className="text-cyan-400 font-semibold mb-1">Fuente: backend de Sentinel</p>
                             <p className="text-sm text-gray-300">
-                                Esta vista consulta el historial en memoria de Cortex cada 15 segundos. El historial no es persistente;
-                                GPU, base de datos y cualquier fuente sin muestra se muestran como N/D.
+                                Esta vista consulta las muestras registradas por el backend cada 15 segundos.{" "}
+                                {metrics?.persisted === true
+                                    ? "El backend confirma que las muestras se persisten."
+                                    : metrics?.persisted === false
+                                        ? "El backend informa que las muestras solo se mantienen en memoria."
+                                        : "La persistencia no está informada en esta respuesta."}{" "}
+                                Los valores de GPU, base de datos o cualquier fuente sin muestra se muestran como «No informado».
                             </p>
                         </div>
                     </div>
@@ -186,7 +180,7 @@ export default function MetricsPage() {
                                 <Badge variant="outline" className={error
                                     ? "bg-rose-500/10 text-rose-400 border-rose-500/20"
                                     : "bg-cyan-500/10 text-cyan-400 border-cyan-500/20"}>
-                                    {loading ? "Cargando" : error ? "Cortex no disponible" : metrics?.available ? "Muestras disponibles" : "Sin muestras"}
+                                    {loading ? "Cargando" : error ? "Backend no disponible" : metrics?.available ? "Muestras disponibles" : "Sin muestras"}
                                 </Badge>
                                 <Badge variant="outline" className="bg-white/5 text-gray-400 border-white/10">
                                     Actualización: 15 s
@@ -197,7 +191,7 @@ export default function MetricsPage() {
                     <CardContent>
                         {error && (
                             <p role="status" className="mb-4 rounded-lg border border-rose-500/20 bg-rose-500/10 p-3 text-sm text-rose-300">
-                                No se pudo actualizar Cortex ({error}).{metrics ? " Se conserva la última respuesta válida." : ""}
+                                No se pudo actualizar el backend ({error}).{metrics ? " Se conserva la última respuesta válida." : ""}
                             </p>
                         )}
                         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
@@ -205,15 +199,15 @@ export default function MetricsPage() {
                                 <div key={metric.label} className="rounded-lg border border-white/10 bg-slate-900/50 p-4">
                                     <p className="text-sm text-gray-400">{metric.label}</p>
                                     <p className="mt-2 font-mono text-2xl font-semibold text-cyan-300">
-                                        {metric.value === null ? "N/D" : `${metric.value.toLocaleString()} ${metric.unit}`.trim()}
+                                        {metric.value === null ? "No informado" : `${metric.value.toLocaleString()} ${metric.unit}`.trim()}
                                     </p>
                                 </div>
                             ))}
                         </div>
                         <div className="mt-6 flex flex-wrap gap-x-6 gap-y-2 border-t border-white/10 pt-4 text-sm text-gray-400">
-                            <span>Muestras recibidas: {metrics?.sample_count ?? "N/D"}</span>
-                            <span>Última muestra: {latestSample ? new Date(latestSample.sampled_at).toLocaleString() : "N/D"}</span>
-                            <span>Almacenamiento: {metrics ? (metrics.persisted ? "persistente" : "solo memoria; no persistente") : "N/D"}</span>
+                            <span>Muestras recibidas: {metrics?.sampleCount != null ? metrics.sampleCount.toLocaleString() : "No informado"}</span>
+                            <span>Última muestra: {latestSample ? new Date(latestSample.sampled_at).toLocaleString() : "No informado"}</span>
+                            <span>Almacenamiento: {persistenceLabel}</span>
                         </div>
                     </CardContent>
                 </Card>
@@ -222,30 +216,46 @@ export default function MetricsPage() {
                 <div className="grid gap-4 md:grid-cols-4 mt-6">
                     <Card className="bg-white/5 backdrop-blur-xl border-white/10">
                         <CardContent className="p-6">
-                            <p className="text-sm text-gray-400 mb-1">Muestras en memoria</p>
-                            <p className="text-2xl font-semibold text-cyan-400">{metrics?.sample_count ?? "N/D"}</p>
-                            <p className="text-xs text-gray-500 mt-1">Capacidad máxima: {metrics?.retention_capacity?.toLocaleString() ?? "N/D"}</p>
+                            <p className="text-sm text-gray-400 mb-1">Muestras registradas</p>
+                            <p className="text-2xl font-semibold text-cyan-400">
+                                {metrics?.sampleCount != null ? metrics.sampleCount.toLocaleString() : "No informado"}
+                            </p>
+                            <p className="text-xs text-gray-500 mt-1">
+                                Capacidad de retención: {metrics?.retentionCapacity != null ? metrics.retentionCapacity.toLocaleString() : "No informada"}
+                            </p>
                         </CardContent>
                     </Card>
                     <Card className="bg-white/5 backdrop-blur-xl border-white/10">
                         <CardContent className="p-6">
                             <p className="text-sm text-gray-400 mb-1">Persistencia</p>
-                            <p className="text-2xl font-semibold text-gray-300">{metrics ? (metrics.persisted ? "Activa" : "No") : "N/D"}</p>
-                            <p className="text-xs text-gray-500 mt-1">Historial volátil de Cortex</p>
+                            <p className="text-2xl font-semibold text-gray-300">
+                                {metrics ? (metrics.persisted === true ? "Activa" : metrics.persisted === false ? "No" : "No informada") : "No informado"}
+                            </p>
+                            <p className="text-xs text-gray-500 mt-1">
+                                {metrics?.persisted === true
+                                    ? "Confirmada por el backend"
+                                    : metrics?.persisted === false
+                                        ? "Historial solo en memoria"
+                                        : "El backend no informó si persiste las muestras"}
+                            </p>
                         </CardContent>
                     </Card>
                     <Card className="bg-white/5 backdrop-blur-xl border-white/10">
                         <CardContent className="p-6">
                             <p className="text-sm text-gray-400 mb-1">Telemetría de GPU</p>
-                            <p className="text-2xl font-semibold text-gray-400">{latestSample?.gpu_percent == null ? "N/D" : `${latestSample.gpu_percent}%`}</p>
-                            <p className="text-xs text-gray-500 mt-1">No suministrada por Cortex</p>
+                            <p className="text-2xl font-semibold text-gray-400">
+                                {latestSample?.gpu_percent == null ? "No informado" : `${latestSample.gpu_percent}%`}
+                            </p>
+                            <p className="text-xs text-gray-500 mt-1">No suministrada en la última muestra</p>
                         </CardContent>
                     </Card>
                     <Card className="bg-white/5 backdrop-blur-xl border-white/10">
                         <CardContent className="p-6">
                             <p className="text-sm text-gray-400 mb-1">Telemetría de DB</p>
-                            <p className="text-2xl font-semibold text-gray-400">{latestSample?.db_connections_active == null ? "N/D" : latestSample.db_connections_active}</p>
-                            <p className="text-xs text-gray-500 mt-1">Conexiones activas; N/D si no se informa</p>
+                            <p className="text-2xl font-semibold text-gray-400">
+                                {latestSample?.db_connections_active == null ? "No informado" : latestSample.db_connections_active}
+                            </p>
+                            <p className="text-xs text-gray-500 mt-1">Conexiones activas en la última muestra</p>
                         </CardContent>
                     </Card>
                 </div>
@@ -257,9 +267,13 @@ export default function MetricsPage() {
                         <div>
                             <p className="text-blue-400 font-semibold mb-1">Alcance de estas métricas</p>
                             <p className="text-sm text-gray-300">
-                                Los valores proceden del endpoint de analítica de Cortex y su historial en memoria, limitado a la capacidad informada arriba.
-                                El historial no sobrevive a un reinicio. Esta página no verifica disponibilidad de Prometheus, Grafana o Loki;
-                                esas integraciones se muestran como no disponibles hasta exponer una comprobación real.
+                                Los valores proceden del endpoint de analítica del backend y de sus muestras registradas, limitadas a la capacidad de retención informada arriba.{" "}
+                                {metrics?.persisted === true
+                                    ? "El backend confirma la persistencia de las muestras."
+                                    : metrics?.persisted === false
+                                        ? "El backend informa que el historial no sobrevive a un reinicio."
+                                        : "La persistencia no está confirmada en la respuesta actual."}{" "}
+                                Esta página no verifica disponibilidad de Prometheus, Grafana o Loki; esas integraciones se muestran como no disponibles hasta exponer una comprobación real.
                             </p>
                         </div>
                     </div>

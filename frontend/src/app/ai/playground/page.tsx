@@ -1,15 +1,33 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import Link from "next/link";
 import { csrfTokenFromCookie } from "@/lib/session-client";
+import { describeAiError } from "@/lib/contracts";
+
+type AiHealth = {
+    status: string | null;
+    enabled: boolean | null;
+    model: string | null;
+};
+
+function parseAiHealth(value: unknown): AiHealth {
+    const record = typeof value === "object" && value !== null ? value as Record<string, unknown> : {};
+    const status = typeof record.status === "string" ? record.status : null;
+    const enabled = typeof record.enabled === "boolean" ? record.enabled : null;
+    const model = typeof record.model === "string" ? record.model : null;
+    return { status, enabled, model };
+}
 
 export default function AIPlaygroundPage() {
     const [prompt, setPrompt] = useState("");
     const [response, setResponse] = useState("");
+    const [error, setError] = useState("");
+    const [health, setHealth] = useState<AiHealth | null>(null);
+    const [healthChecked, setHealthChecked] = useState(false);
     const [loading, setLoading] = useState(false);
     const [history, setHistory] = useState<Array<{
         prompt: string;
@@ -26,11 +44,30 @@ export default function AIPlaygroundPage() {
         "¿Cómo funciona Redis?",
     ];
 
+    useEffect(() => {
+        let active = true;
+        const loadHealth = async () => {
+            try {
+                const res = await fetch("/api/v1/ai/health", { cache: "no-store" });
+                if (!res.ok) throw new Error(`HTTP ${res.status}`);
+                const parsed = parseAiHealth(await res.json());
+                if (active) setHealth(parsed);
+            } catch {
+                if (active) setHealth({ status: "unavailable", enabled: false, model: null });
+            } finally {
+                if (active) setHealthChecked(true);
+            }
+        };
+        void loadHealth();
+        return () => { active = false; };
+    }, []);
+
     const handleQuery = async () => {
-        if (!prompt.trim()) return;
+        if (!prompt.trim() || loading) return;
 
         setLoading(true);
         setResponse("");
+        setError("");
 
         try {
             const res = await fetch("/api/v1/ai/query", {
@@ -39,23 +76,27 @@ export default function AIPlaygroundPage() {
                     "Content-Type": "application/json",
                     "x-csrf-token": csrfTokenFromCookie(),
                 },
-                body: JSON.stringify({ query: prompt }),
+                body: JSON.stringify({ prompt }),
             });
 
-            const data = await res.json();
+            const data: unknown = await res.json().catch(() => null);
             if (!res.ok) {
-                throw new Error(data.error || `HTTP ${res.status}`);
+                throw new Error(describeAiError(res.status, data));
             }
 
-            const verification = JSON.stringify(data, null, 2);
-            setResponse(verification);
+            const record = typeof data === "object" && data !== null ? data as Record<string, unknown> : {};
+            const text = typeof record.response === "string" && record.response.trim().length > 0
+                ? record.response
+                : JSON.stringify(data, null, 2);
+            setResponse(text);
             setHistory((previous) => [
-                { prompt, response: verification, timestamp: new Date() },
+                { prompt, response: text, timestamp: new Date() },
                 ...previous,
             ]);
-        } catch (error) {
-            console.error("AI query error:", error);
-            setResponse(`No se pudo verificar la consulta: ${error instanceof Error ? error.message : "error de conexión"}`);
+            setHealth((current) => current ?? { status: "healthy", enabled: true, model: null });
+        } catch (cause) {
+            console.error("AI query error:", cause);
+            setError(cause instanceof Error ? cause.message : "No se pudo completar la consulta con el servicio de IA.");
         } finally {
             setLoading(false);
         }
@@ -63,13 +104,17 @@ export default function AIPlaygroundPage() {
 
     const handleKeyPress = (e: React.KeyboardEvent) => {
         if (e.key === "Enter" && e.ctrlKey) {
-            handleQuery();
+            void handleQuery();
         }
     };
 
     const copyToClipboard = (text: string) => {
-        navigator.clipboard.writeText(text);
+        void navigator.clipboard.writeText(text);
     };
+
+    const healthUnavailable = healthChecked && health !== null && (
+        health.enabled === false || (health.status !== null && health.status !== "healthy")
+    );
 
     return (
         <main className="min-h-screen bg-gradient-to-br from-slate-950 via-slate-900 to-slate-950 text-gray-100">
@@ -81,21 +126,36 @@ export default function AIPlaygroundPage() {
             <div className="relative mx-auto max-w-7xl px-6 py-10">
                 {/* Header */}
                 <header className="mb-8">
-                    <div className="flex items-center justify-between">
+                    <div className="flex items-center justify-between gap-4">
                         <div>
-                            <p className="text-sm uppercase tracking-[0.25em] text-purple-200/70">Sentinel · TruthSync</p>
+                            <p className="text-sm uppercase tracking-[0.25em] text-purple-200/70">Sentinel · Asistente IA</p>
                             <h1 className="text-4xl md:text-5xl font-semibold tracking-tight text-white">
-                                Verificación de consultas
+                                Consulta al asistente IA
                             </h1>
                             <p className="text-gray-300 mt-2 max-w-2xl">
-                                TruthSync verifica el texto enviado; Cortex no tiene conectado un generador de respuestas IA.
+                                Envía una consulta al servicio de IA local (Ollama) a través del backend de Sentinel.
+                                Las respuestas dependen de que el servicio de IA esté disponible.
                             </p>
                         </div>
                         <Link href="/dashboard">
-                            <Button variant="outline">← Back to Dashboard</Button>
+                            <Button variant="outline">← Volver al panel</Button>
                         </Link>
                     </div>
                 </header>
+
+                {healthUnavailable && (
+                    <div role="status" className="mb-6 rounded-lg border border-amber-500/30 bg-amber-500/10 p-4 text-sm text-amber-200">
+                        <p className="font-semibold">Servicio de IA local no disponible</p>
+                        <p className="mt-1">
+                            Estado informado por el backend: {health?.status ?? "desconocido"}
+                            {health?.model ? ` · modelo configurado: ${health.model}` : ""}.
+                            Las consultas fallarán hasta que Ollama esté activo y conectado.
+                        </p>
+                    </div>
+                )}
+                {healthChecked && health && !healthUnavailable && health.model && (
+                    <p className="mb-6 text-xs text-gray-400">Modelo configurado: <span className="text-gray-200">{health.model}</span></p>
+                )}
 
                 <div className="grid gap-6 lg:grid-cols-3">
                     {/* Left: Query Interface (2 columns) */}
@@ -105,14 +165,14 @@ export default function AIPlaygroundPage() {
                             <CardHeader>
                                 <CardTitle className="flex items-center gap-2">
                                     <span className="text-purple-400">💬</span>
-                                    Texto para verificar
+                                    Consulta
                                 </CardTitle>
-                                <CardDescription>La verificación no genera ni responde preguntas.</CardDescription>
+                                <CardDescription>La consulta se envía como campo prompt al servicio de IA.</CardDescription>
                             </CardHeader>
                             <CardContent className="space-y-4">
                                 <div>
                                     <textarea
-                                        placeholder="Escribe el texto que deseas verificar… (Ctrl+Enter para enviar)"
+                                        placeholder="Escribe tu consulta… (Ctrl+Enter para enviar)"
                                         value={prompt}
                                         onChange={(e) => setPrompt(e.target.value)}
                                         onKeyDown={handleKeyPress}
@@ -121,29 +181,43 @@ export default function AIPlaygroundPage() {
                                     />
                                 </div>
 
-                                <p className="rounded-lg border border-amber-500/20 bg-amber-500/5 p-3 text-sm text-amber-200/80">
-                                    El contrato actual acepta solo el texto de consulta y devuelve resultados de verificación TruthSync; no hay selección de modelo ni parámetros de generación.
+                                <p className="rounded-lg border border-white/10 bg-white/5 p-3 text-sm text-gray-300">
+                                    El backend exige el campo <code>prompt</code> y puede rechazar la solicitud si el prompt no supera sus controles de seguridad.
                                 </p>
 
                                 <Button
-                                    onClick={handleQuery}
+                                    onClick={() => void handleQuery()}
                                     disabled={!prompt.trim() || loading}
                                     className="w-full bg-purple-600 hover:bg-purple-700"
                                 >
                                     {loading ? (
                                         <>
                                             <span className="animate-spin mr-2">⏳</span>
-                                            Verificando…
+                                            Consultando…
                                         </>
                                     ) : (
                                         <>
                                             <span className="mr-2">🤖</span>
-                                            Verificar consulta
+                                            Enviar consulta
                                         </>
                                     )}
                                 </Button>
                             </CardContent>
                         </Card>
+
+                        {error && (
+                            <Card className="bg-white/5 backdrop-blur-xl border-rose-500/20">
+                                <CardHeader>
+                                    <CardTitle className="flex items-center gap-2 text-rose-300">
+                                        <span>⚠️</span>
+                                        No se pudo completar la consulta
+                                    </CardTitle>
+                                </CardHeader>
+                                <CardContent>
+                                    <p role="alert" className="text-sm text-rose-200">{error}</p>
+                                </CardContent>
+                            </Card>
+                        )}
 
                         {/* Response */}
                         {response && (
@@ -152,7 +226,7 @@ export default function AIPlaygroundPage() {
                                     <div className="flex items-center justify-between">
                                         <CardTitle className="flex items-center gap-2">
                                             <span className="text-purple-400">✨</span>
-                                            Resultado de verificación TruthSync
+                                            Respuesta del asistente
                                         </CardTitle>
                                         <div className="flex gap-2">
                                             <Button
@@ -160,7 +234,7 @@ export default function AIPlaygroundPage() {
                                                 size="sm"
                                                 onClick={() => copyToClipboard(response)}
                                             >
-                                                📋 Copy
+                                                📋 Copiar
                                             </Button>
                                         </div>
                                     </div>
@@ -181,9 +255,9 @@ export default function AIPlaygroundPage() {
                             <CardHeader>
                                 <CardTitle className="flex items-center gap-2">
                                     <span className="text-cyan-400">💡</span>
-                                    Example Prompts
+                                    Consultas de ejemplo
                                 </CardTitle>
-                                <CardDescription>Click to use</CardDescription>
+                                <CardDescription>Pulsa para usarla</CardDescription>
                             </CardHeader>
                             <CardContent className="space-y-2">
                                 {examplePrompts.map((example, i) => (
@@ -204,7 +278,7 @@ export default function AIPlaygroundPage() {
                                 <div className="flex items-center justify-between">
                                     <CardTitle className="flex items-center gap-2">
                                         <span className="text-emerald-400">📜</span>
-                                        Query History
+                                        Historial de consultas
                                     </CardTitle>
                                     {history.length > 0 && (
                                         <Button
@@ -212,14 +286,14 @@ export default function AIPlaygroundPage() {
                                             size="sm"
                                             onClick={() => setHistory([])}
                                         >
-                                            Clear
+                                            Limpiar
                                         </Button>
                                     )}
                                 </div>
                             </CardHeader>
                             <CardContent>
                                 {history.length === 0 ? (
-                                    <p className="text-sm text-gray-400">No queries yet</p>
+                                    <p className="text-sm text-gray-400">Aún no hay consultas</p>
                                 ) : (
                                     <div className="space-y-3 max-h-96 overflow-y-auto">
                                         {history.map((item, i) => (
@@ -233,7 +307,7 @@ export default function AIPlaygroundPage() {
                                                         {item.timestamp.toLocaleTimeString()}
                                                     </p>
                                                     <Badge variant="outline" className="text-xs">
-                                                        TruthSync
+                                                        IA
                                                     </Badge>
                                                 </div>
                                                 <p className="text-sm font-medium text-purple-400 mb-2 line-clamp-2">
@@ -256,9 +330,10 @@ export default function AIPlaygroundPage() {
                     <div className="flex items-start gap-3">
                         <span className="text-2xl">ℹ️</span>
                         <div>
-                            <p className="text-purple-400 font-semibold mb-1">Verificación local de TruthSync</p>
+                            <p className="text-purple-400 font-semibold mb-1">Servicio de IA local</p>
                             <p className="text-sm text-gray-300">
-                                La ruta de Cortex valida la consulta y devuelve campos de verificación. No genera respuestas de texto ni expone modelo, latencia estimada o garantías sobre el procesamiento de red.
+                                Esta vista llama a <code>/api/v1/ai/query</code> a través del backend de Sentinel y muestra la respuesta o el error devuelto.
+                                No verifica hechos con TruthSync ni garantiza disponibilidad si Ollama no está activo.
                             </p>
                         </div>
                     </div>

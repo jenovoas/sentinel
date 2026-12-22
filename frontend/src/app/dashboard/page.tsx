@@ -10,19 +10,12 @@ import {
 } from "lucide-react";
 import { BackupStatusCard } from "@/components/backup/BackupStatusCard";
 import { FailSafeSecurityCard } from "@/components/failsafe/FailSafeSecurityCard";
-
-interface Snapshot {
-  timestamp: string;
-  db_health: { status: string };
-  db_stats: { connections_total: number; connections_active: number; locks: number };
-  system: { cpu_percent: number; mem_percent: number; disk_percent: number };
-  gpu: { available: boolean };
-}
+import { parseDashboardStatus, type DashboardStatus } from "@/lib/contracts";
 
 type Health = "healthy" | "warning" | "critical" | "unknown";
 
 export default function DashboardPage() {
-  const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
+  const [snapshot, setSnapshot] = useState<DashboardStatus | null>(null);
   const [checkedAt, setCheckedAt] = useState<string | null>(null);
   const [error, setError] = useState("");
 
@@ -30,7 +23,7 @@ export default function DashboardPage() {
     try {
       const res = await fetch("/api/v1/dashboard/status", { cache: "no-store" });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      setSnapshot(await res.json());
+      setSnapshot(parseDashboardStatus(await res.json()));
       setCheckedAt(new Date().toLocaleTimeString());
       setError("");
     } catch (cause) {
@@ -44,11 +37,15 @@ export default function DashboardPage() {
     return () => clearInterval(interval);
   }, []);
 
+  const dbStatus = snapshot?.database?.status ?? snapshot?.dbHealthStatus ?? null;
+  const dbStats = snapshot?.dbStats ?? null;
+  const system = snapshot?.system ?? null;
+
   const health: Health = !snapshot
     ? "unknown"
-    : snapshot.db_health.status !== "healthy"
+    : dbStatus && dbStatus !== "healthy"
       ? "critical"
-      : snapshot.system.cpu_percent > 80 || snapshot.system.mem_percent > 80
+      : (system?.cpu_percent != null && system.cpu_percent > 80) || (system?.mem_percent != null && system.mem_percent > 80)
         ? "warning"
         : "healthy";
 
@@ -61,11 +58,20 @@ export default function DashboardPage() {
 
   const HeroIcon = health === "healthy" ? CheckCircle2 : health === "unknown" ? Activity : health === "warning" ? AlertTriangle : XCircle;
 
+  const formatMetric = (value: number | null | undefined, suffix: string, digits = 1) =>
+    value == null ? "N/D" : `${value.toFixed(digits)}${suffix}`;
+
   const metrics = [
-    { icon: Cpu, label: "CPU", value: snapshot ? `${snapshot.system.cpu_percent.toFixed(1)}%` : "N/D" },
-    { icon: MemoryStick, label: "Memoria", value: snapshot ? `${snapshot.system.mem_percent.toFixed(1)}%` : "N/D" },
-    { icon: HardDrive, label: "Disco", value: snapshot ? `${snapshot.system.disk_percent.toFixed(0)}%` : "N/D" },
-    { icon: Database, label: "Conexiones DB", value: snapshot ? `${snapshot.db_stats.connections_active}/${snapshot.db_stats.connections_total}` : "N/D" },
+    { icon: Cpu, label: "CPU", value: formatMetric(system?.cpu_percent, "%") },
+    { icon: MemoryStick, label: "Memoria", value: formatMetric(system?.mem_percent, "%") },
+    { icon: HardDrive, label: "Disco", value: formatMetric(system?.disk_percent, "%", 0) },
+    {
+      icon: Database,
+      label: "Conexiones DB",
+      value: dbStats && dbStats.connections_active != null && dbStats.connections_total != null
+        ? `${dbStats.connections_active}/${dbStats.connections_total}`
+        : "N/D",
+    },
   ];
 
   return (
@@ -76,7 +82,7 @@ export default function DashboardPage() {
             <p className="text-sm uppercase tracking-[0.25em] text-cyan-300/70">Consola Sentinel</p>
             <h1 className="text-4xl font-semibold tracking-tight">Estado del sistema</h1>
             <p className="mt-2 text-sm text-slate-400">
-              Métricas en vivo del backend Fenix{checkedAt ? ` · actualizado ${checkedAt}` : ""}.
+              Métricas en vivo del backend{checkedAt ? ` · actualizado ${checkedAt}` : ""}.
             </p>
           </div>
           <Button variant="outline" onClick={() => void load()}>
@@ -101,7 +107,7 @@ export default function DashboardPage() {
             </h2>
             <p className="text-sm opacity-80">
               {snapshot
-                ? `Base de datos ${snapshot.db_health.status} · ${snapshot.db_stats.locks} bloqueos · GPU ${snapshot.gpu.available ? "disponible" : "no disponible en este host"}`
+                ? `Base de datos ${dbStatus ?? "no informada"} · ${dbStats?.locks != null ? `${dbStats.locks} bloqueos` : "bloqueos no informados"} · GPU ${snapshot.gpuAvailable === true ? "disponible" : snapshot.gpuAvailable === false ? "no disponible en este host" : "no informada"}`
                 : "Esperando primera lectura."}
             </p>
           </div>
@@ -149,7 +155,7 @@ export default function DashboardPage() {
         </section>
 
         <p className="mt-8 flex items-center gap-2 text-xs text-slate-500">
-          <Lock className="h-3 w-3" /> Consola interna Sentinel · Fenix primario, Marte en espera.
+          <Lock className="h-3 w-3" /> Consola interna Sentinel.
         </p>
       </div>
     </main>
