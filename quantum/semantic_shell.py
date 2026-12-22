@@ -20,8 +20,11 @@ o enseñe conceptos (Modo Maestro).
 
 import asyncio
 import os
+import subprocess
 import sys
 import time
+from pathlib import Path
+from typing import Sequence
 
 # Ensure imports work
 sys.path.append(os.path.join(os.getcwd(), "quantum"))
@@ -34,6 +37,71 @@ except ImportError:
     sys.path.append(os.getcwd())
     from quantum.semantic_router import SemanticRouter
 
+REPO_ROOT = Path(__file__).resolve().parent.parent
+QUANTUM_DIR = REPO_ROOT / "quantum"
+ORACLE_SCRIPT = QUANTUM_DIR / "quantum_oracle_cli.py"
+SCRIPT_TIMEOUT_SECONDS = 30
+MAX_ORACLE_QUERY_LENGTH = 4096
+
+
+def validate_oracle_input(user_input: str) -> str:
+    """Valida la consulta sin interpretar metacaracteres de shell."""
+    if not isinstance(user_input, str):
+        raise ValueError("La consulta debe ser texto")
+    query = user_input.strip()
+    if not query:
+        raise ValueError("La consulta está vacía")
+    if len(query) > MAX_ORACLE_QUERY_LENGTH:
+        raise ValueError("La consulta excede la longitud máxima permitida")
+    if "\x00" in query:
+        raise ValueError("La consulta contiene bytes nulos no permitidos")
+    return query
+
+
+def build_oracle_command(user_input: str) -> list[str]:
+    """Construye argv para el Oráculo; la consulta viaja como un único argumento."""
+    return [sys.executable, str(ORACLE_SCRIPT), validate_oracle_input(user_input)]
+
+
+def run_script(script: Path, args: Sequence[object] = (), timeout: float = SCRIPT_TIMEOUT_SECONDS):
+    """Ejecuta un script Python con argv en lista y sin interpolación de shell."""
+    cmd = [sys.executable, str(script), *(str(arg) for arg in args)]
+    try:
+        result = subprocess.run(cmd, shell=False, check=False, timeout=timeout)
+    except subprocess.TimeoutExpired:
+        print("⌛ Tiempo de espera agotado ejecutando la acción de sistema.")
+        return None
+    except OSError:
+        print("❌ No se pudo ejecutar la acción de sistema.")
+        return None
+
+    if result.returncode != 0:
+        print(f"⚠️ La acción de sistema terminó con código {result.returncode}.")
+    return result
+
+
+def run_oracle_query(user_input: str, timeout: float = SCRIPT_TIMEOUT_SECONDS):
+    """Invoca al Oráculo pasando la consulta como argumento literal, sin shell."""
+    try:
+        cmd = build_oracle_command(user_input)
+    except ValueError:
+        print("⚠️ Consulta inválida para el Oráculo.")
+        return None
+
+    try:
+        result = subprocess.run(cmd, shell=False, check=False, timeout=timeout)
+    except subprocess.TimeoutExpired:
+        print("⌛ Tiempo de espera agotado invocando al Oráculo.")
+        return None
+    except OSError:
+        print("❌ No se pudo invocar al Oráculo.")
+        return None
+
+    if result.returncode != 0:
+        print(f"⚠️ El Oráculo terminó con código {result.returncode}.")
+    return result
+
+
 class SemanticShell:
     def __init__(self):
         print("🔌 Iniciando enlace neuronal (Cargando Router)...")
@@ -41,7 +109,10 @@ class SemanticShell:
         self.running = True
 
     def clear(self):
-        os.system('clear')
+        try:
+            subprocess.run(["clear"], shell=False, check=False, timeout=5)
+        except (OSError, subprocess.TimeoutExpired):
+            print("\033[2J\033[H", end="")
 
     def print_banner(self):
         print("\033[1;35m" + "="*60)
@@ -64,9 +135,7 @@ class SemanticShell:
         if category == "QUERY_ORACLE":
             print("\n🔮 Invocando al Oráculo (Modo Maestro)...")
             time.sleep(0.5)
-            # Pass the query wrapper in quotes to handle spaces safely
-            cmd = f'python3 quantum/quantum_oracle_cli.py "{user_input}"'
-            os.system(cmd)
+            run_oracle_query(user_input)
 
         elif category == "SYSTEM_ACTION":
             print("\n⚙️ Ejecutando Acción de Sistema...")
@@ -89,16 +158,19 @@ class SemanticShell:
         # Heuristic mapping for v2.0 (To be enhanced with dedicated tool calling)
         u = user_input.lower()
         if "dashboard" in u or "monitor" in u:
-            os.system("python3 quantum/sentinel_dashboard.py")
-        elif "scan" in u or "resonan" in u:
-            os.system("python3 quantum/quantum_scanner.py quantum/RESONANT_ARCH_SPECS.md")
-        elif "lattice" in u or "red" in u:
-            os.system("python3 quantum/quantum_lattice.py")
-        elif "audit" in u or "truth" in u:
-            os.system("python3 quantum/TRUTHSYNC_FULL_SYSTEM_AUDIT.py")
-        else:
-            print("⚠️ Acción reconocida pero sin enlace directo en el Shell v2.0.")
-            print("   Por favor usa el menú numérico del CLI para esta función específica.")
+            return run_script(QUANTUM_DIR / "sentinel_dashboard.py")
+        if "scan" in u or "resonan" in u:
+            return run_script(
+                QUANTUM_DIR / "quantum_scanner.py",
+                [QUANTUM_DIR / "RESONANT_ARCH_SPECS.md"],
+            )
+        if "lattice" in u or "red" in u:
+            return run_script(QUANTUM_DIR / "quantum_lattice.py")
+        if "audit" in u or "truth" in u:
+            return run_script(QUANTUM_DIR / "TRUTHSYNC_FULL_SYSTEM_AUDIT.py")
+        print("⚠️ Acción reconocida pero sin enlace directo en el Shell v2.0.")
+        print("   Por favor usa el menú numérico del CLI para esta función específica.")
+        return None
 
     async def repl_loop(self):
         self.clear()

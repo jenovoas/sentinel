@@ -95,19 +95,32 @@ class TerminalService:
 
         # 4. Execution
         try:
-            # Use specific shell if requested
-            shell_cmd = command
-            if shell_type == "zsh":
-                shell_cmd = f"zsh -c {shlex.quote(command)}"
-            
-            # Use subprocess.run for simplicity in the API context
-            # In production, consider streaming or long-running task management
+            try:
+                argv = shlex.split(command, posix=True)
+            except ValueError:
+                return TerminalResponse(
+                    success=False,
+                    output="❌ Comando mal formado.",
+                    risk_score=risk,
+                    reasoning=reasoning
+                )
+            if not argv:
+                return TerminalResponse(
+                    success=False,
+                    output="❌ Comando vacío.",
+                    risk_score=risk,
+                    reasoning=reasoning
+                )
+
+            # shell_type se mantiene por compatibilidad de API; la ejecución
+            # siempre usa argv en lista sin interpretación de shell.
             result = subprocess.run(
-                shell_cmd,
-                shell=True,
+                argv,
+                shell=False,
                 capture_output=True,
                 text=True,
-                timeout=30.0
+                timeout=30.0,
+                check=False
             )
             
             output = result.stdout + result.stderr

@@ -5,6 +5,7 @@ Provides the AI with controlled access to read/write files and execute commands.
 
 from quantum.yatra_core import S60, PI_S60 # YATRA AUTO-INJECT
 import os
+import shlex
 import subprocess
 import logging
 from pathlib import Path
@@ -152,7 +153,7 @@ async def read_file(request: ReadFileRequest):
 @router.post("/execute")
 async def execute_command(request: ExecuteCommandRequest):
     """
-    Execute a shell command.
+    Execute a command using an argument vector (no shell interpretation).
     
     Security:
     - Blocks dangerous commands
@@ -161,6 +162,13 @@ async def execute_command(request: ExecuteCommandRequest):
     """
     try:
         validate_command(request.command)
+
+        try:
+            argv = shlex.split(request.command, posix=True)
+        except ValueError:
+            raise HTTPException(status_code=400, detail="Invalid command syntax")
+        if not argv:
+            raise HTTPException(status_code=400, detail="Command is empty")
         
         # Validate working directory
         cwd = ALLOWED_BASE_PATH
@@ -169,16 +177,17 @@ async def execute_command(request: ExecuteCommandRequest):
             if not cwd.is_dir():
                 raise HTTPException(status_code=400, detail="Working directory does not exist")
         
-        logger.info(f"AI executing command: {request.command} in {cwd}")
+        logger.info("AI executing command %s in %s", Path(argv[0]).name, cwd)
         
-        # Execute command
+        # Execute command without shell interpolation
         result = subprocess.run(
-            request.command,
-            shell=True,
+            argv,
+            shell=False,
             capture_output=True,
             text=True,
             timeout=30,
-            cwd=str(cwd)
+            cwd=str(cwd),
+            check=False
         )
         
         return {
