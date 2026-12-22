@@ -10,8 +10,7 @@ permissions:
 
 jobs:
   rust:
-    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
-    runs-on: [self-hosted, luna]
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7.0.1
         with:
@@ -23,15 +22,14 @@ jobs:
           components: rustfmt, clippy
           build-warnings: warn
 
+      - name: Install native build dependencies
+        run: sudo apt-get update && sudo apt-get install -y libelf-dev zlib1g-dev
+
       - name: Build
         run: cargo build --all --release
 
       - name: Test
-        # En luna, ~/.cargo/config.toml global define un rustc-wrapper sccache que
-        # no propaga CARGO_BIN_EXE_* a rustc; se desactiva solo para tests.
         run: cargo test --all --profile test-release
-        env:
-          RUSTC_WRAPPER: ""
 
       - name: Clippy
         run: cargo clippy --all -- -D warnings
