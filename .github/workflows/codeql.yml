@@ -15,7 +15,7 @@ permissions:
 
 jobs:
   analyze:
-    runs-on: ubuntu-24.04
+    runs-on: [self-hosted, luna]
     timeout-minutes: 45
     strategy:
       fail-fast: false

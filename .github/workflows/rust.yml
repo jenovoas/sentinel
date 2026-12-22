@@ -7,7 +7,7 @@ on:
 
 jobs:
   rust:
-    runs-on: ubuntu-24.04
+    runs-on: [self-hosted, luna]
     steps:
       - uses: actions/checkout@v7.0.1
 
