@@ -24,7 +24,11 @@ jobs:
         run: cargo build --all --release
 
       - name: Test
+        # En luna, ~/.cargo/config.toml global define un rustc-wrapper sccache que
+        # no propaga CARGO_BIN_EXE_* a rustc; se desactiva solo para tests.
         run: cargo test --all --profile test-release
+        env:
+          RUSTC_WRAPPER: ""
 
       - name: Clippy
         run: cargo clippy --all -- -D warnings
