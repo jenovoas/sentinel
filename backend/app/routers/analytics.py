@@ -32,9 +32,13 @@ async def get_recent_metrics(
 ):
     """Get the last N metric samples"""
     samples = await MetricsHistoryService.get_last_n_samples(db, limit)
+    sample_count = await MetricsHistoryService.count_samples(db)
     return {
         "available": True,
         "count": len(samples),
+        "persisted": True,
+        "sample_count": sample_count,
+        "retention_capacity": MetricsHistoryService.RETENTION_CAPACITY,
         "samples": [
             {
                 "sampled_at": s.sampled_at,
@@ -292,11 +296,15 @@ async def get_storage_summary(
         db_size_bytes = 0
     
     return {
+        "available": True,
         "metrics_count": metrics_count,
         "anomalies_count": anomalies_count,
         "latest_metric_at": latest_metric,
         "latest_anomaly_at": latest_anomaly,
         "db_size_bytes": db_size_bytes,
+        "retention_capacity": MetricsHistoryService.RETENTION_CAPACITY,
+        "persisted": True,
+        "storage_type": "postgresql",
         "status": "healthy" if metrics_count > 0 else "no_data",
     }
 
