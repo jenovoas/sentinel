@@ -7,6 +7,7 @@ mod models;
 mod patterns;
 
 use crate::engine::DecisionEngine;
+use crate::models::Event;
 
 fn should_send_alert(
     sent_alerts: &mut std::collections::HashMap<String, std::time::Instant>,
@@ -21,8 +22,30 @@ fn should_send_alert(
     !sent_alerts.contains_key(key)
 }
 
-use collectors::{LokiCollector, NervioBCollector, PrometheusCollector, RedisStreamCollector};
+use collectors::{
+    redact_sensitive, redis_url_password, LokiCollector, NervioBCollector, PrometheusCollector,
+    RedisStreamCollector,
+};
 use std::time::Duration;
+
+fn record_collection<E: std::fmt::Display>(
+    collector: &str,
+    result: Result<Vec<Event>, E>,
+    all_events: &mut Vec<Event>,
+    redis_secret: Option<&str>,
+) {
+    match result {
+        Ok(events) => all_events.extend(events),
+        Err(error) => {
+            let error = redact_sensitive(&error.to_string(), redis_secret);
+            tracing::warn!(
+                collector = %collector,
+                error = %error,
+                "Fallo la recolección del colector; se continúa con el resto"
+            );
+        }
+    }
+}
 
 #[tokio::main]
 async fn main() {
@@ -38,18 +61,42 @@ async fn main() {
     let loki_url = std::env::var("LOKI_URL").expect("LOKI_URL variable de entorno no encontrada");
     let redis_url =
         std::env::var("REDIS_URL").expect("REDIS_URL variable de entorno no encontrada");
+    let redis_secret = redis_url_password(&redis_url).or_else(|| {
+        std::env::var("REDIS_PASSWORD")
+            .ok()
+            .filter(|value| !value.is_empty())
+    });
 
     // 2. Inicializar componentes
     let prom_collector = PrometheusCollector::new(prometheus_url.clone());
     let loki_collector = LokiCollector::new(loki_url);
-    let mut redis_collector =
-        RedisStreamCollector::new(&redis_url, &prometheus_url).expect("Failed to connect to Redis");
+    let mut redis_collector = match RedisStreamCollector::new(&redis_url, &prometheus_url) {
+        Ok(collector) => collector,
+        Err(error) => {
+            tracing::error!(
+                error = %redact_sensitive(&error.to_string(), redis_secret.as_deref()),
+                "Redis: configuración inválida; no se puede iniciar Neural Guard"
+            );
+            std::process::exit(1);
+        }
+    };
     let nervio_b_collector = NervioBCollector::new(prometheus_url.clone());
     let mut engine = DecisionEngine::new();
     let n8n_client = reqwest::Client::new();
     let mut sent_alerts: std::collections::HashMap<String, std::time::Instant> =
         std::collections::HashMap::new();
     let alert_cooldown = Duration::from_secs(300);
+
+    match redis_collector.verify_auth() {
+        Ok(pong) => tracing::info!(
+            ping = %pong,
+            "Redis: conexión y autenticación verificadas al arrancar"
+        ),
+        Err(error) => tracing::error!(
+            error = %redact_sensitive(&error.to_string(), redis_secret.as_deref()),
+            "Redis: falló la conexión/autenticación al arrancar"
+        ),
+    }
 
     tracing::info!("🧠 Neural Guard Cortex iniciado. Esperando señales...");
 
@@ -66,31 +113,55 @@ async fn main() {
 
         let mut all_events = Vec::new();
 
-        // Collect from all sources
-        if let Ok(events) = prom_collector.collect().await {
-            all_events.extend(events);
-        }
-        if let Ok(events) = prom_collector.collect_redis_metrics().await {
-            all_events.extend(events);
-        }
-        if let Ok(events) = prom_collector.collect_thermal_metrics().await {
-            all_events.extend(events);
-        }
-        if let Ok(events) = loki_collector.collect_logs().await {
-            all_events.extend(events);
-        }
-        if let Ok(events) = loki_collector.collect_metrics().await {
-            all_events.extend(events);
-        }
-        if let Ok(events) = redis_collector.collect().await {
-            all_events.extend(events);
-        }
-        if let Ok(events) = nervio_b_collector.collect().await {
-            all_events.extend(events);
-        }
-        if let Ok(events) = loki_collector.collect_auditd().await {
-            all_events.extend(events);
-        }
+        // Collect from all sources: cada fallo se registra, nunca se traga.
+        record_collection(
+            "prometheus",
+            prom_collector.collect().await,
+            &mut all_events,
+            redis_secret.as_deref(),
+        );
+        record_collection(
+            "prometheus_redis_metrics",
+            prom_collector.collect_redis_metrics().await,
+            &mut all_events,
+            redis_secret.as_deref(),
+        );
+        record_collection(
+            "prometheus_thermal",
+            prom_collector.collect_thermal_metrics().await,
+            &mut all_events,
+            redis_secret.as_deref(),
+        );
+        record_collection(
+            "loki_logs",
+            loki_collector.collect_logs().await,
+            &mut all_events,
+            redis_secret.as_deref(),
+        );
+        record_collection(
+            "loki_metrics",
+            loki_collector.collect_metrics().await,
+            &mut all_events,
+            redis_secret.as_deref(),
+        );
+        record_collection(
+            "redis_stream",
+            redis_collector.collect().await,
+            &mut all_events,
+            redis_secret.as_deref(),
+        );
+        record_collection(
+            "nervio_b",
+            nervio_b_collector.collect().await,
+            &mut all_events,
+            redis_secret.as_deref(),
+        );
+        record_collection(
+            "loki_auditd",
+            loki_collector.collect_auditd().await,
+            &mut all_events,
+            redis_secret.as_deref(),
+        );
 
         for event in all_events {
             tracing::warn!(?event, "Nuevo evento recibido");
@@ -140,7 +211,7 @@ async fn main() {
 }
 #[cfg(test)]
 mod tests {
-    use super::should_send_alert;
+    use super::{record_collection, should_send_alert};
     use std::collections::HashMap;
     use std::time::{Duration, Instant};
 
@@ -165,5 +236,25 @@ mod tests {
             cooldown
         ));
         assert!(sent.is_empty());
+    }
+
+    #[test]
+    fn record_collection_logs_errors_without_appending_events() {
+        let mut events = Vec::new();
+        record_collection(
+            "colector_prueba",
+            Err::<Vec<super::Event>, _>("fallo simulado"),
+            &mut events,
+            Some("unit-test-password"),
+        );
+        assert!(events.is_empty());
+
+        record_collection(
+            "colector_prueba",
+            Ok::<Vec<super::Event>, &str>(vec![super::Event::default()]),
+            &mut events,
+            Some("unit-test-password"),
+        );
+        assert_eq!(events.len(), 1);
     }
 }

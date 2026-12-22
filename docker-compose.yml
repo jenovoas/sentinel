@@ -240,6 +240,24 @@ services:
       - loki_data:/loki
     restart: unless-stopped
 
+  alloy:
+    image: grafana/alloy:v1.21.3
+    container_name: sentinel-alloy
+    user: "0:0"
+    command:
+      - run
+      - --server.http.listen-addr=127.0.0.1:12345
+      - --storage.path=/var/lib/alloy/data
+      - --disable-reporting
+      - /etc/alloy/config.alloy
+    volumes:
+      - ./observability/alloy/luna.alloy:/etc/alloy/config.alloy:ro
+      - /var/log:/var/log:ro
+      - alloy_data:/var/lib/alloy/data
+    depends_on:
+      - loki
+    restart: unless-stopped
+
   grafana:
     image: grafana/grafana:11.6.0
     container_name: sentinel-grafana
@@ -289,4 +307,5 @@ volumes:
   soma_run:
   prometheus_data:
   loki_data:
+  alloy_data:
   grafana_data:
