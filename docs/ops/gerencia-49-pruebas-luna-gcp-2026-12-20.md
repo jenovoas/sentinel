@@ -39,3 +39,90 @@ La nota de corte `SecurePenguin/PLAN_CORTE_FENIX.md` registra que la tarea `copi
 5. Tras aceptación, habilitar el timer en luna-gcp, revisar el primer ciclo y una alerta de fallo, y acordar una comprobación periódica de restauración. La activación y cualquier escritura al proveedor quedan pendientes de autorización del dueño.
 
 No se instalaron unidades, no se habilitaron timers y no se escribió en ningún destino de respaldos.
+
+## Continuación — frontend y Prometheus aislados
+
+Verificación adicional en `luna` sobre `wg0` `10.89.0.6/24`; se confirmó que seguía siendo el mismo host. Base de trabajo: commit `78c757f2ae7f131e7f32b58a08df2f4f5f29baba`.
+
+### Aislamiento
+
+- No se ejecutó `docker compose up`, ni se arrancó/recreó ningún servicio de Sentinel existente. `sentinel-cortex`, `sentinel-qhc` y `sentinel-neural-guard` permanecieron en estado `exited`; `mycnetd` no se invocó.
+- Se usó una red nueva `sentinel-gerencia49-isolated` con `--internal`; solo contenía los dos contenedores de prueba. No se conectó con la red del stack ni con backend, cortex o servicios de producción.
+- Frontend escuchó en TCP `38101` dentro de esa red. Prometheus escuchó en `39090`, con configuración temporal propia, un solo scrape de sí mismo y datos en `/prometheus` temporal. Frontend y Prometheus usaron el sistema de archivos de solo lectura, más tmpfs acotados para caché/datos.
+- Los mapeos de puertos de host que se intentaron inicialmente no quedaron instalados por el motor Docker en la red `internal`; la evidencia siguiente se obtuvo por las IP privadas de los contenedores y sus puertos internos dedicados (`38101` y `39090`). No hubo listeners en puertos del host para estas pruebas.
+- Al terminar se eliminaron ambos contenedores de prueba, la red interna y los archivos temporales de configuración/respuesta.
+
+### Comandos y evidencia
+
+Se creó la red con `docker network create --internal sentinel-gerencia49-isolated`. Se arrancó el frontend desde la imagen local `sentinel-dev-frontend` con `--network sentinel-gerencia49-isolated --read-only`, tmpfs limitados para `/tmp` y `/app/.next/cache`, `--cap-drop ALL`, `--security-opt no-new-privileges` y `PORT=38101`. Prometheus `prom/prometheus:v3.15.1` recibió una configuración montada read-only desde `/tmp`, escuchó en `0.0.0.0:39090`, y usó `/prometheus` tmpfs de 128 MiB; la configuración definió solo el job `prometheus-isolated-self` hacia `127.0.0.1:39090`.
+
+Comandos principales de la ejecución (sin configuración ni volúmenes del stack):
+
+```sh
+docker network create --internal sentinel-gerencia49-isolated
+docker run -d --name gerencia49-frontend --network sentinel-gerencia49-isolated \
+  --read-only --tmpfs /tmp:rw,noexec,nosuid,size=64m,uid=1001,gid=1001 \
+  --tmpfs /app/.next/cache:rw,noexec,nosuid,size=64m,uid=1001,gid=1001 \
+  --cap-drop ALL --security-opt no-new-privileges -e PORT=38101 sentinel-dev-frontend
+docker run -d --name gerencia49-prometheus --network sentinel-gerencia49-isolated \
+  --read-only --tmpfs /prometheus:rw,nosuid,size=128m,uid=65534,gid=65534 \
+  --tmpfs /tmp:rw,noexec,nosuid,size=16m,uid=65534,gid=65534 \
+  --mount type=bind,src=/tmp/sentinel-gerencia49-prometheus.yml,dst=/etc/prometheus/prometheus.yml,readonly \
+  --cap-drop ALL --security-opt no-new-privileges prom/prometheus:v3.15.1 \
+  --config.file=/etc/prometheus/prometheus.yml --storage.tsdb.path=/prometheus \
+  --web.listen-address=0.0.0.0:39090
+front_ip=$(docker inspect gerencia49-frontend --format '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}')
+prom_ip=$(docker inspect gerencia49-prometheus --format '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}')
+curl -fsS --max-time 10 "http://$front_ip:38101/"
+curl -fsS --max-time 5 "http://$prom_ip:39090/-/healthy"
+curl -fsS --max-time 5 "http://$prom_ip:39090/-/ready"
+curl -fsS --max-time 5 "http://$prom_ip:39090/api/v1/status/config"
+curl -fsS --max-time 5 "http://$prom_ip:39090/api/v1/targets"
+docker rm -f gerencia49-frontend gerencia49-prometheus
+docker network rm sentinel-gerencia49-isolated
+```
+
+Las solicitudes se hicieron contra `http://<IP privada frontend>:38101/` y `http://<IP privada Prometheus>:39090/`:
+
+| Comprobación | Resultado |
+| --- | --- |
+| Frontend `/` | HTTP 200; 6.749 bytes de HTML; logs indican Next.js listo y escucha en `0.0.0.0:38101`. |
+| Prometheus `/-/healthy` | HTTP 200. |
+| Prometheus `/-/ready` | HTTP 200. |
+| Prometheus `/api/v1/status/config` | HTTP 200. |
+| Prometheus `/api/v1/targets` | 1 target activo, 1 `up`, job `prometheus-isolated-self`. |
+
+### Alcance pendiente
+
+El frontend solo se probó sirviendo la página raíz. No se probaron login, rutas BFF `/api/v1/*`, acceso autenticado, widgets con datos, ni su integración con backend/Cortex. Prometheus solo se verificó con su configuración efímera de auto-scrape; no se probaron reglas, Alertmanager, scrape de backend, persistencia ni alertas. Este resultado no valida los contenedores existentes de frontend o Prometheus ni constituye una prueba de producción. No se tocaron ni probaron servicios de fenix-az.
+
+## Estado operativo en Luna — 2026-12-21
+
+### Host y servicios
+
+- `hostname` confirmó `luna`; `ip -4 addr show wg0` confirmó `10.89.0.6/24`.
+- `sentinel-frontend` ya estaba `running`, con estado Docker `healthy`, política de reinicio `unless-stopped` y publicación solo en `127.0.0.1:3000`. `GET http://127.0.0.1:3000/` devolvió HTTP 200.
+- `sentinel-prometheus` ya estaba `running`, con política `unless-stopped` y publicación solo en `127.0.0.1:9090`. No declara healthcheck Docker, pero `/-/healthy` y `/-/ready` devolvieron HTTP 200.
+- No se necesitó arrancar ni cambiar configuración, porque ambos ya estaban activos y accesibles. No se reinició ni recreó ningún contenedor.
+- `sentinel-cortex`, `sentinel-qhc` y `sentinel-neural-guard` siguieron `exited`. No se invocó `mycnetd` ni se tocaron servicios de correo.
+
+### Salud y límites
+
+La API de targets de Prometheus reportó tres targets: `prometheus` y `sentinel-backend` `up`; `sentinel-cortex` `down`. El motivo sanitizado fue que el nombre Docker `cortex` no resolvió en la red `sentinel-dev_default`, coherente con `sentinel-cortex` detenido. Prometheus como servicio está saludable y responde; no se arregló ese target porque implicaría alterar la configuración de observabilidad respecto de un componente que el dueño mantiene deshabilitado. Frontend sirve la raíz; no se probaron login, rutas autenticadas/BFF, datos del panel ni integración con Cortex. No se probaron alertas, reglas, retención ni persistencia de Prometheus.
+
+Comprobaciones de solo lectura usadas:
+
+```sh
+hostname
+ip -4 addr show wg0
+docker inspect sentinel-frontend sentinel-prometheus sentinel-cortex sentinel-qhc sentinel-neural-guard \
+  --format '{{.Name}}={{.State.Status}} restart={{.HostConfig.RestartPolicy.Name}}'
+curl -sS --max-time 10 -o /dev/null -w '%{http_code}\n' http://127.0.0.1:3000/
+curl -sS --max-time 5 -o /dev/null -w '%{http_code}\n' http://127.0.0.1:9090/-/healthy
+curl -sS --max-time 5 -o /dev/null -w '%{http_code}\n' http://127.0.0.1:9090/-/ready
+curl -fsS --max-time 5 http://127.0.0.1:9090/api/v1/targets
+```
+
+### Cambio y reversión
+
+No hubo cambio de estado ni de configuración en la máquina; por tanto, no hay reversión operativa que ejecutar y detener los contenedores preexistentes no sería un rollback seguro. El único cambio de esta continuación es esta documentación; si se rechaza, puede revertirse con `git revert <SHA-del-commit-documental>`. No se fusionó ni desplegó nada.
