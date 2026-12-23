@@ -1,3 +1,14 @@
+FROM rust:bookworm AS native-extension
+
+WORKDIR /src
+RUN apt-get update -qq && apt-get install -y -qq --no-install-recommends \
+    python3.11 python3.11-dev build-essential clang libbpf-dev libelf-dev \
+    libzstd-dev zlib1g-dev libssl-dev pkg-config \
+    && rm -rf /var/lib/apt/lists/*
+COPY . .
+RUN PYO3_PYTHON=/usr/bin/python3.11 cargo build --locked --release \
+    --package me60os --features extension-module --lib
+
 FROM python:3.11-slim
 
 WORKDIR /app
@@ -26,7 +37,7 @@ RUN pip install --no-cache-dir -r requirements.txt
 COPY backend/app/ ./app/
 COPY quantum/__init__.py quantum/yatra_core.py quantum/time_crystal_clock.py \
      quantum/quantum_superradiance_emitter.py quantum/quantum_audio_beacon.py ./quantum/
-COPY backend/app/me60os_core.so ./quantum/me60os_core.so
+COPY --from=native-extension /src/target/release/libme60os_core.so ./quantum/me60os_core.so
 
 # Copy Alembic migrations
 COPY backend/alembic.ini ./alembic.ini
