@@ -63,16 +63,6 @@ scrape_configs:
           rol: backend
           tenant: platform
 
-  - job_name: sentinel-cortex-fenix
-    metrics_path: /metrics
-    static_configs:
-      - targets: ["10.88.0.1:8001"]
-        labels:
-          node: fenix
-          service: sentinel-cortex
-          rol: backend
-          tenant: platform
-
   - job_name: sentinel-postgres-fenix
     metrics_path: /metrics
     static_configs:
