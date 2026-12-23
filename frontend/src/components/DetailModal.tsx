@@ -6,6 +6,7 @@
 
 import React from "react";
 import { StorageSummary, AnomalyPoint } from "@/lib/types";
+import type { DashboardStatus } from "@/lib/contracts";
 
 interface DetailModalProps {
   isOpen: boolean;
@@ -14,29 +15,47 @@ interface DetailModalProps {
   storage: StorageSummary | null;
   anomalies: AnomalyPoint[];
   anomaliesAvailable: boolean;
+  dashboard?: DashboardStatus | null;
 }
+
+const formatBytes = (bytes: number | null): string => {
+  if (bytes == null || !Number.isFinite(bytes)) return "No informado";
+  const units = ["B", "KB", "MB", "GB", "TB"];
+  let value = bytes;
+  let index = 0;
+  while (value >= 1024 && index < units.length - 1) {
+    value /= 1024;
+    index++;
+  }
+  return `${value.toFixed(value >= 10 ? 0 : 1)} ${units[index]}`;
+};
 
 const DetailContent: React.FC<{
   type: "metrics" | "anomalies" | "database";
   storage: StorageSummary | null;
   anomalies: AnomalyPoint[];
   anomaliesAvailable: boolean;
-}> = ({ type, storage, anomalies, anomaliesAvailable }) => {
+  dashboard?: DashboardStatus | null;
+}> = ({ type, storage, anomalies, anomaliesAvailable, dashboard }) => {
   switch (type) {
     case "metrics":
       return (
         <>
           <div className="rounded-lg border border-white/5 bg-black/40 p-4">
             <div className="flex items-center justify-between">
-              <span className="text-gray-300">Muestras en memoria</span>
-              <span className="text-2xl font-bold text-cyan-400">{storage?.available ? storage.metrics_count : "N/D"}</span>
+              <span className="text-gray-300">Muestras almacenadas</span>
+              <span className="text-2xl font-bold text-cyan-400">
+                {storage?.available
+                  ? storage.metrics_count != null ? storage.metrics_count.toLocaleString() : "No informado"
+                  : "No disponible"}
+              </span>
             </div>
           </div>
           <div className="rounded-lg border border-white/5 bg-black/40 p-4">
             <div className="flex items-center justify-between">
               <span className="text-gray-300">Última muestra</span>
               <span className="text-sm text-gray-200">
-                {storage?.available && storage.latest_metric_at ? new Date(storage.latest_metric_at).toLocaleString() : "N/D"}
+                {storage?.available && storage.latest_metric_at ? new Date(storage.latest_metric_at).toLocaleString() : "No informado"}
               </span>
             </div>
           </div>
@@ -49,9 +68,21 @@ const DetailContent: React.FC<{
             </div>
           </div>
           <div className="rounded-lg border border-white/5 bg-black/40 p-4 text-xs text-gray-400 space-y-1">
-            <p>• El historial de Cortex es temporal y reside en memoria.</p>
-            <p>• Capacidad reportada: {storage?.available ? storage.retention_capacity.toLocaleString() : "N/D"} muestras.</p>
-            <p>• Este feed no proporciona métricas GPU ni estadísticas de base de datos.</p>
+            <p>
+              • Almacenamiento: {storage?.storage_type ?? "tipo no informado"}; persistencia:{" "}
+              {storage?.persisted === true ? "activa" : storage?.persisted === false ? "no persistente" : "no informada"}.
+            </p>
+            <p>
+              • Capacidad de retención:{" "}
+              {storage?.retention_capacity != null ? `${storage.retention_capacity.toLocaleString()} muestras` : "no informada"}.
+            </p>
+            <p>
+              • {storage?.persisted === true
+                ? "El backend confirma que las muestras se persisten."
+                : storage?.persisted === false
+                  ? "El backend informa que las muestras solo se mantienen en memoria."
+                  : "El backend no informó la persistencia en esta lectura."}
+            </p>
           </div>
         </>
       );
@@ -61,15 +92,15 @@ const DetailContent: React.FC<{
         <>
           <div className="rounded-lg border border-white/5 bg-black/40 p-4">
             <div className="flex items-center justify-between">
-              <span className="text-gray-300">Total de anomalías detectadas</span>
-              <span className="text-2xl font-bold text-amber-400">{anomaliesAvailable ? anomalies.length : "N/D"}</span>
+              <span className="text-gray-300">Anomalías en la lectura actual</span>
+              <span className="text-2xl font-bold text-amber-400">{anomaliesAvailable ? anomalies.length : "No disponible"}</span>
             </div>
           </div>
           <div className="rounded-lg border border-white/5 bg-black/40 p-4">
             <p className="text-gray-300 text-sm font-semibold mb-3">Anomalías del snapshot actual:</p>
             <div className="space-y-2 max-h-48 overflow-y-auto">
               {!anomaliesAvailable ? (
-                <p className="text-xs text-gray-500">Cortex no proporcionó un snapshot de anomalías.</p>
+                <p className="text-xs text-gray-500">El backend no proporcionó un snapshot de anomalías.</p>
               ) : anomalies.length === 0 ? (
                 <p className="text-xs text-gray-500">No se detectaron anomalías en el snapshot actual.</p>
               ) : (
@@ -95,32 +126,54 @@ const DetailContent: React.FC<{
         </>
       );
 
-    case "database":
+    case "database": {
+      const database = dashboard?.database ?? null;
+      const stats = dashboard?.dbStats ?? null;
+      const activity = dashboard?.dbActivity ?? null;
+      const status = database?.status ?? dashboard?.dbHealthStatus ?? null;
       return (
         <>
           <div className="rounded-lg border border-white/5 bg-black/40 p-4">
             <div className="flex items-center justify-between">
+              <span className="text-gray-300">Estado de base de datos</span>
+              <span className="text-sm font-semibold text-emerald-300">{status ?? "No informado"}</span>
+            </div>
+            <p className="mt-2 text-xs text-gray-400">
+              Motor: {database?.type ?? "No informado"} · Host: {database?.host ?? "No informado"}
+            </p>
+          </div>
+          <div className="rounded-lg border border-white/5 bg-black/40 p-4">
+            <div className="flex items-center justify-between">
               <span className="text-gray-300">Tamaño de base de datos</span>
-              <span className="text-2xl font-bold text-gray-400">N/D</span>
+              <span className="text-2xl font-bold text-gray-300">{formatBytes(stats?.db_size_bytes ?? null)}</span>
             </div>
           </div>
           <div className="rounded-lg border border-white/5 bg-black/40 p-4">
             <div className="grid grid-cols-2 gap-4">
               <div>
-                <p className="text-xs text-gray-400">Conexiones</p>
-                <p className="text-xl font-semibold text-gray-400">N/D</p>
+                <p className="text-xs text-gray-400">Conexiones activas / totales</p>
+                <p className="text-xl font-semibold text-gray-300">
+                  {stats?.connections_active != null && stats.connections_total != null
+                    ? `${stats.connections_active} / ${stats.connections_total}`
+                    : "No informado"}
+                </p>
               </div>
               <div>
                 <p className="text-xs text-gray-400">Consultas activas</p>
-                <p className="text-xl font-semibold text-gray-400">N/D</p>
+                <p className="text-xl font-semibold text-gray-300">
+                  {activity != null ? activity.length : "No informado"}
+                </p>
               </div>
             </div>
           </div>
           <div className="rounded-lg border border-white/5 bg-black/40 p-4 text-xs text-gray-400">
-            Cortex no expone estadísticas de una base de datos en el contrato actual. Los contadores de muestras en memoria no representan datos almacenados en una DB.
+            {dashboard
+              ? "Datos reportados por el endpoint de estado del backend; los campos ausentes se muestran como «No informado»."
+              : "No se recibió el estado de base de datos en la última lectura."}
           </div>
         </>
       );
+    }
   }
 };
 
@@ -144,6 +197,7 @@ export const DetailModal: React.FC<DetailModalProps> = ({
   storage,
   anomalies,
   anomaliesAvailable,
+  dashboard,
 }) => {
   if (!isOpen || !type) return null;
 
@@ -161,7 +215,7 @@ export const DetailModal: React.FC<DetailModalProps> = ({
         <div className="flex items-center justify-between mb-6">
           <div>
             <h2 className="text-2xl font-bold text-white">{title}</h2>
-            <p className="text-sm text-gray-400">Detalle completo del almacenamiento</p>
+            <p className="text-sm text-gray-400">Detalle del almacenamiento y estado reportado</p>
           </div>
           <button
             onClick={onClose}
@@ -174,7 +228,7 @@ export const DetailModal: React.FC<DetailModalProps> = ({
         </div>
 
         <div className="space-y-4">
-          <DetailContent type={type} storage={storage} anomalies={anomalies} anomaliesAvailable={anomaliesAvailable} />
+          <DetailContent type={type} storage={storage} anomalies={anomalies} anomaliesAvailable={anomaliesAvailable} dashboard={dashboard} />
         </div>
       </div>
     </div>

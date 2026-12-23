@@ -8,7 +8,7 @@ import logging
 from datetime import datetime, timedelta
 from typing import List, Optional, Dict, Tuple
 
-from sqlalchemy import select, and_, desc
+from sqlalchemy import select, and_, desc, func
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.monitoring import MetricSample, Anomaly, AnomalyType, SeverityLevel
@@ -17,9 +17,25 @@ from app.services.monitoring import get_dashboard_snapshot
 
 logger = logging.getLogger(__name__)
 
+# Retention policy shared with the Celery cleanup task: 90 days of samples
+# collected every 15 seconds.
+RETENTION_DAYS = 90
+SAMPLE_INTERVAL_SECONDS = 15
+RETENTION_CAPACITY = RETENTION_DAYS * 24 * 60 * 60 // SAMPLE_INTERVAL_SECONDS
+
 
 class MetricsHistoryService:
     """Manage historical storage and retrieval of metrics for analysis"""
+
+    RETENTION_DAYS = RETENTION_DAYS
+    SAMPLE_INTERVAL_SECONDS = SAMPLE_INTERVAL_SECONDS
+    RETENTION_CAPACITY = RETENTION_CAPACITY
+
+    @staticmethod
+    async def count_samples(session: AsyncSession) -> int:
+        """Return the real number of persisted metric samples."""
+        result = await session.execute(select(func.count(MetricSample.id)))
+        return int(result.scalar() or 0)
 
     @staticmethod
     async def store_metric_sample(
@@ -324,7 +340,7 @@ class MetricsHistoryService:
     @staticmethod
     async def cleanup_old_samples(
         session: AsyncSession,
-        days_to_keep: int = 90,
+        days_to_keep: int = RETENTION_DAYS,
     ) -> int:
         """
         Delete metric samples older than N days (keep last 90 days by default).

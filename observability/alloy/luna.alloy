@@ -1,0 +1,65 @@
+// Grafana Alloy — ingesta de logs reales de luna hacia Loki (entorno dev).
+// Los colectores de neural-guard consultan {job="syslog"} en Loki.
+logging {
+  level  = "info"
+  format = "logfmt"
+}
+
+loki.write "luna" {
+  endpoint {
+    url = "http://loki:3100/loki/api/v1/push"
+  }
+}
+
+local.file_match "luna_syslog" {
+  path_targets = [
+    {
+      __path__  = "/var/log/syslog",
+      job       = "syslog",
+      node      = "luna",
+      host      = "luna",
+      logfile   = "syslog",
+    },
+    {
+      __path__  = "/var/log/auth.log",
+      job       = "syslog",
+      node      = "luna",
+      host      = "luna",
+      logfile   = "auth.log",
+    },
+    {
+      __path__  = "/var/log/kern.log",
+      job       = "syslog",
+      node      = "luna",
+      host      = "luna",
+      logfile   = "kern.log",
+    },
+    {
+      __path__  = "/var/log/user.log",
+      job       = "syslog",
+      node      = "luna",
+      host      = "luna",
+      logfile   = "user.log",
+    },
+    {
+      __path__  = "/var/log/cron.log",
+      job       = "syslog",
+      node      = "luna",
+      host      = "luna",
+      logfile   = "cron.log",
+    },
+    {
+      __path__  = "/var/log/mail.log",
+      job       = "syslog",
+      node      = "luna",
+      host      = "luna",
+      logfile   = "mail.log",
+    },
+  ]
+}
+
+loki.source.file "luna_syslog" {
+  targets       = local.file_match.luna_syslog.targets
+  forward_to    = [loki.write.luna.receiver]
+  tail_from_end = true
+}

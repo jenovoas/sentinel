@@ -8,5 +8,5 @@ export async function POST(request: Request) {
       { status: 403, headers: { "Cache-Control": "private, no-store, max-age=0" } },
     );
   }
-  return clearSessionCookies(NextResponse.json({ ok: true }));
+  return clearSessionCookies(NextResponse.json({ ok: true }), request);
 }

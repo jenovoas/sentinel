@@ -19,6 +19,29 @@ export function readCookie(request: Request, name: string): string | undefined {
   }
 }
 
+// Explicit opt-in for local HTTP development. Even when enabled, plain HTTP is
+// only accepted for loopback hosts; remote hosts and HTTPS proxies keep the
+// production HTTPS requirement. The flag alone never relaxes remote origins.
+export function allowLocalHttpDev(): boolean {
+  const flag = process.env.SENTINEL_ALLOW_HTTP_LOCAL?.trim().toLowerCase();
+  return flag === "1" || flag === "true" || flag === "yes";
+}
+
+function hostnameOf(hostHeader: string | undefined): string | null {
+  const host = hostHeader?.split(",")[0]?.trim();
+  if (!host) return null;
+  try {
+    return new URL(`http://${host}`).hostname.toLowerCase();
+  } catch {
+    return null;
+  }
+}
+
+export function isLoopbackHost(hostHeader: string | undefined): boolean {
+  const hostname = hostnameOf(hostHeader);
+  return hostname === "localhost" || hostname === "127.0.0.1" || hostname === "::1" || hostname === "[::1]";
+}
+
 export function isSameOrigin(request: Request): boolean {
   const origin = request.headers.get("origin");
   if (!origin) return false;
@@ -29,8 +52,12 @@ export function isSameOrigin(request: Request): boolean {
     const forwardedProto = request.headers.get("x-forwarded-proto")?.split(",")[0].trim();
     if (parsedOrigin.host.toLowerCase() !== requestHost.toLowerCase()) return false;
     if (forwardedProto && parsedOrigin.protocol !== `${forwardedProto}:`) return false;
-    if (process.env.NODE_ENV === "production" && parsedOrigin.protocol !== "https:") return false;
-    return parsedOrigin.protocol === "http:" || parsedOrigin.protocol === "https:";
+    if (parsedOrigin.protocol === "https:") return true;
+    if (parsedOrigin.protocol !== "http:") return false;
+    if (process.env.NODE_ENV !== "production") return true;
+    return allowLocalHttpDev()
+      && isLoopbackHost(requestHost)
+      && isLoopbackHost(parsedOrigin.hostname);
   } catch {
     return false;
   }

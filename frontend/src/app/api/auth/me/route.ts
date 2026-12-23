@@ -5,7 +5,7 @@ export async function GET(request: Request) {
   const session = await validateSession(request);
   if (!session.ok) {
     const response = sessionError(session.status);
-    return session.status === 401 ? clearSessionCookies(response) : response;
+    return session.status === 401 ? clearSessionCookies(response, request) : response;
   }
   return noStore(NextResponse.json(session.identity));
 }

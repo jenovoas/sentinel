@@ -56,8 +56,8 @@ export async function POST(request: Request) {
     }
     const csrfToken = randomBytes(32).toString("base64url");
     const response = NextResponse.json({ ok: true, csrfToken });
-    response.cookies.set(SESSION_COOKIE, accessToken, sessionCookieOptions());
-    response.cookies.set(CSRF_COOKIE, csrfToken, csrfCookieOptions());
+    response.cookies.set(SESSION_COOKIE, accessToken, sessionCookieOptions(request));
+    response.cookies.set(CSRF_COOKIE, csrfToken, csrfCookieOptions(request));
     return noStore(response);
   } catch {
     return noStore(NextResponse.json({ error: "Servicio de autenticación no disponible" }, { status: 503 }));

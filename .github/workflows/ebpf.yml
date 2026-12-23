@@ -5,11 +5,16 @@ on:
   push:
     branches: ["main", "alpine_fenix"]
 
+permissions:
+  contents: read
+
 jobs:
   ebpf:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Install build dependencies
         run: |

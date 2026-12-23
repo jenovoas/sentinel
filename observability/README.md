@@ -40,6 +40,10 @@ Journald → Promtail → Loki → Grafana (Logs)
 > 2026-12-18: el `docker-compose.yml` vigente no incluye servicio Promtail
 > (el flujo journald→Promtail pertenece a la era fenix/host). Promtail está
 > EOL upstream: al retomar ingesta de logs de host, usar Grafana Alloy.
+>
+> 2026-12-22: el entorno dev de luna usa el servicio `alloy` (`sentinel-alloy`,
+> `observability/alloy/luna.alloy`), que envía `/var/log/{syslog,auth.log,kern.log,...}`
+> reales a Loki con `job="syslog"`.
 
 - Agente de captura de logs
 - Lee journald del sistema

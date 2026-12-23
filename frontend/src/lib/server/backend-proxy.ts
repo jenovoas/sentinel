@@ -55,7 +55,7 @@ export async function proxyBackend(request: Request, route: string): Promise<Nex
     const session = await validateSession(request);
     if (!session.ok) {
       const response = sessionError(session.status);
-      return session.status === 401 ? clearSessionCookies(response) : response;
+      return session.status === 401 ? clearSessionCookies(response, request) : response;
     }
     if (
       typeof session.identity !== "object" || session.identity === null ||
@@ -87,7 +87,7 @@ export async function proxyBackend(request: Request, route: string): Promise<Nex
         ...(upstream.headers.get("content-type") ? { "Content-Type": upstream.headers.get("content-type")! } : {}),
       },
     });
-    return upstream.status === 401 ? clearSessionCookies(response) : response;
+    return upstream.status === 401 ? clearSessionCookies(response, request) : response;
   } catch {
     return noStore(NextResponse.json({ error: "Backend no disponible" }, { status: 503 }));
   }

@@ -18,6 +18,7 @@ import { DetailModal } from "@/components/DetailModal";
 import { NetworkCard } from "@/components/NetworkCard";
 import { useNetworkInfo } from "@/hooks/useNetworkInfo";
 import { MiniChart } from "@/components/MiniChart";
+import { parseDashboardStatus, type DashboardStatus } from "@/lib/contracts";
 
 type DashboardData = {
   sampled_at: string;
@@ -153,10 +154,11 @@ export default function DashboardPage() {
   const API_REFRESH_MS = 15000;
     const clientNetwork = useNetworkInfo();
   const [hostSample, setHostSample] = useState<any>(null);
+  const [systemStatus, setSystemStatus] = useState<DashboardStatus | null>(null);
 
   const load = async () => {
     setState((current) => ({ ...current, loading: true }));
-    const [samples, runtime] = await Promise.all([
+    const [samples, runtime, dashboard] = await Promise.all([
       AnalyticsAPI.getRecentMetrics(1),
       fetch("/api/v1/ai/health", { cache: "no-store" })
         .then(async (response) => {
@@ -164,6 +166,12 @@ export default function DashboardPage() {
           return (await response.json()) as RuntimeHealth;
         })
         .catch((): RuntimeHealth => ({ available: false, status: "unavailable" })),
+      fetch("/api/v1/dashboard/status", { cache: "no-store" })
+        .then(async (response) => {
+          if (!response.ok) throw new Error(`HTTP ${response.status}`);
+          return parseDashboardStatus(await response.json());
+        })
+        .catch((): null => null),
     ]);
     const latest = samples[samples.length - 1];
     const data: DashboardData | undefined = latest
@@ -178,6 +186,7 @@ export default function DashboardPage() {
         }
       : undefined;
     setState({ loading: false, data, runtime });
+    setSystemStatus(dashboard);
   };
 
   useEffect(() => {
@@ -208,6 +217,9 @@ export default function DashboardPage() {
   const memoryValue = latestHostSample?.mem_percent ?? data?.memory_percent ?? null;
   const gpuValue = latestHostSample?.gpu_percent ?? data?.gpu_percent ?? null;
   const networkInfo = latestHostSample?.network;
+  const dbStatus = systemStatus?.database?.status ?? systemStatus?.dbHealthStatus ?? null;
+  const dbAvailable = systemStatus?.database?.available ?? (systemStatus?.dbHealthStatus != null && systemStatus.dbHealthStatus !== "unavailable");
+  const dbStats = systemStatus?.dbStats ?? null;
   const issues = [
     ...(cpuValue !== null && cpuValue > 85 ? [`CPU sobre el umbral de 85% (${cpuValue.toFixed(1)}%).`] : []),
     ...(memoryValue !== null && memoryValue > 85 ? [`RAM sobre el umbral de 85% (${memoryValue.toFixed(1)}%).`] : []),
@@ -307,11 +319,21 @@ export default function DashboardPage() {
             )}
           />
           <StorageCard
-            label="Muestras en memoria"
-            value={storage?.metrics_count ?? "No disponible"}
+            label="Muestras almacenadas"
+            value={storage?.available ? (storage.metrics_count != null ? storage.metrics_count : "No informado") : "No disponible"}
             hint={
-              storage?.latest_metric_at
-                ? `No persistentes • última: ${new Date(storage.latest_metric_at).toLocaleTimeString()}`
+              storage?.available
+                ? storage.persisted === true
+                  ? storage.latest_metric_at
+                    ? `Persistidas • última: ${new Date(storage.latest_metric_at).toLocaleTimeString()}`
+                    : "Persistidas"
+                  : storage.persisted === false
+                    ? storage.latest_metric_at
+                      ? `Solo memoria • última: ${new Date(storage.latest_metric_at).toLocaleTimeString()}`
+                      : "Solo memoria"
+                    : storage.latest_metric_at
+                      ? `Persistencia no informada • última: ${new Date(storage.latest_metric_at).toLocaleTimeString()}`
+                      : "Persistencia no informada"
                 : "Sin muestras disponibles"
             }
             onClick={() => open("metrics")}
@@ -336,8 +358,14 @@ export default function DashboardPage() {
           />
           <StorageCard
             label="Base de datos"
-            value="No disponible"
-            hint="El runtime Cortex no entrega métricas de base de datos"
+            value={dbStatus && dbAvailable !== false ? dbStatus : "No disponible"}
+            hint={
+              dbStats?.connections_active != null && dbStats.connections_total != null
+                ? `${dbStats.connections_active}/${dbStats.connections_total} conexiones · ${systemStatus?.database?.type ?? "tipo no informado"}`
+                : systemStatus
+                  ? "El backend no informó estadísticas de conexiones"
+                  : "Estado no disponible"
+            }
             onClick={() => router.push("/db")}
             color={{
               bg: "emerald",
@@ -356,6 +384,7 @@ export default function DashboardPage() {
           storage={storage}
           anomalies={anomalies}
           anomaliesAvailable={anomaliesAvailable}
+          dashboard={systemStatus}
         />
 
         <section className="mt-6 grid gap-6 lg:grid-cols-2">
@@ -372,7 +401,9 @@ export default function DashboardPage() {
               <div className="flex justify-between gap-4">
                 <span className="text-gray-400">Almacenamiento de métricas</span>
                 <span className="text-gray-200">
-                  {storage ? `${storage.storage_type}; ${storage.persisted ? "persistente" : "solo memoria"}` : "No disponible"}
+                  {storage?.available
+                    ? `${storage.storage_type ?? "tipo no informado"}; ${storage.persisted === true ? "persistente" : storage.persisted === false ? "solo memoria" : "persistencia no informada"}`
+                    : "No disponible"}
                 </span>
               </div>
               {runtime?.subsystems && Object.entries(runtime.subsystems).map(([name, status]) => (

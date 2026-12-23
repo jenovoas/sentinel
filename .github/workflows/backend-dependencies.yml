@@ -26,6 +26,8 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Set up Python 3.11
         uses: actions/setup-python@v6
@@ -51,16 +53,19 @@ jobs:
         run: install -m 0644 target/release/libme60os_core.so quantum/me60os_core.so
 
       - name: Verify native bridge
-        run: python -c "import quantum.yatra_core; import me60os_core; print(me60os_core.__file__)"
+        run: |
+          python -c "import quantum.yatra_core; import me60os_core; print(me60os_core.__file__)"
         env:
           PYTHONPATH: .:backend
 
       - name: Run native bridge tests
-        run: python -m pytest quantum/test_bridge_integrity.py -q
+        run: |
+          python -m pytest quantum/test_bridge_integrity.py -q
         env:
           PYTHONPATH: .:backend
 
       - name: Verify backend test collection
-        run: python -m pytest backend/tests --collect-only -q
+        run: |
+          python -m pytest backend/tests --collect-only -q
         env:
           PYTHONPATH: .:backend
