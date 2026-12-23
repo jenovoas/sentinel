@@ -39,7 +39,7 @@ export type AnomalyPoint = {
   severity: SeverityLevel;
   title: string;
   type: AnomalyType;
-  metric: keyof HistoryState;
+  metric: keyof HistoryState | "database" | "security";
   metricValue?: number;
 };
 
@@ -51,15 +51,15 @@ export type AnalyticsAnomalyFeed = {
 
 export type StorageSummary = {
   available: boolean;
-  storage_type: "in_memory";
-  persisted: boolean;
-  metrics_count: number;
+  storage_type: string | null;
+  persisted: boolean | null;
+  metrics_count: number | null;
   anomalies_count: number | null;
   latest_metric_at: string | null;
   latest_anomaly_at: string | null;
   db_size_bytes: number | null;
-  retention_capacity: number;
-  status: "healthy" | "no_data" | "unavailable";
+  retention_capacity: number | null;
+  status: string;
 };
 
 export type AnalyticsSample = {

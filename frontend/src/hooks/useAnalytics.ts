@@ -4,13 +4,7 @@
  */
 
 import { useEffect, useState, useCallback, useMemo } from "react";
-import { 
-  AnomalyPoint, 
-  HistoryState, 
-  StorageSummary,
-  MetricHistory,
-  AnalyticsSample,
-} from "@/lib/types";
+import { AnomalyPoint, HistoryState, StorageSummary, MetricHistory, AnalyticsSample } from "@/lib/types";
 import { AnalyticsAPI } from "@/lib/api";
 
 const HISTORY_SIZE = 60;
@@ -96,12 +90,12 @@ export const useAnalytics = () => {
 
   // Group anomalies by metric
   const anomaliesByMetric = useMemo(() => {
-    return anomalies.reduce<Record<keyof HistoryState, AnomalyPoint[]>>(
+    return anomalies.reduce<Record<string, AnomalyPoint[]>>(
       (acc, a) => {
         acc[a.metric] = [...(acc[a.metric] ?? []), a];
         return acc;
       },
-      { cpu: [], memory: [], gpu: [], network: [], hostCpu: [], hostMemory: [], hostGpu: [], hostNetwork: [] }
+      {}
     );
   }, [anomalies]);
 

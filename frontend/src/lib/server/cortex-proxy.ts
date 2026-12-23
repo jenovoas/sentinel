@@ -76,7 +76,7 @@ export async function proxyCortex(request: Request, route: string): Promise<Next
         },
       },
     );
-    return upstream.status === 401 ? clearSessionCookies(response) : response;
+    return upstream.status === 401 ? clearSessionCookies(response, request) : response;
   } catch {
     return noStore(NextResponse.json({ error: "Cortex no disponible" }, { status: 503 }));
   }

@@ -32,7 +32,7 @@ services:
     volumes:
       - redis_data:/data
     healthcheck:
-      test: ["CMD-SHELL", "redis-cli -a \"$REDIS_PASSWORD\" ping | grep -q PONG"]
+      test: ["CMD-SHELL", "REDISCLI_AUTH=\"$$REDIS_PASSWORD\" redis-cli ping | grep -q PONG"]
       interval: 5s
       timeout: 5s
       retries: 10
@@ -198,6 +198,9 @@ services:
       NODE_ENV: production
       SENTINEL_BACKEND_URL: http://backend:8000
       CORTEX_INTERNAL_URL: http://cortex:8000
+      # Local HTTP dev only: same-origin HTTP is accepted solely for loopback
+      # hosts when this explicit flag is set. Keep unset/false remotely.
+      SENTINEL_ALLOW_HTTP_LOCAL: "1"
       PORT: "3000"
     ports:
       - "127.0.0.1:3000:3000"
@@ -238,6 +241,24 @@ services:
       - "127.0.0.1:3100:3100"
     volumes:
       - loki_data:/loki
+    restart: unless-stopped
+
+  alloy:
+    image: grafana/alloy:v1.21.3
+    container_name: sentinel-alloy
+    user: "0:0"
+    command:
+      - run
+      - --server.http.listen-addr=127.0.0.1:12345
+      - --storage.path=/var/lib/alloy/data
+      - --disable-reporting
+      - /etc/alloy/config.alloy
+    volumes:
+      - ./observability/alloy/luna.alloy:/etc/alloy/config.alloy:ro
+      - /var/log:/var/log:ro
+      - alloy_data:/var/lib/alloy/data
+    depends_on:
+      - loki
     restart: unless-stopped
 
   grafana:
@@ -289,4 +310,5 @@ volumes:
   soma_run:
   prometheus_data:
   loki_data:
+  alloy_data:
   grafana_data:

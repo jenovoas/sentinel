@@ -1,25 +1,37 @@
 import "server-only";
 import { NextResponse } from "next/server";
-import { CSRF_COOKIE, SESSION_COOKIE, readCookie } from "./security";
+import { CSRF_COOKIE, SESSION_COOKIE, allowLocalHttpDev, isLoopbackHost, readCookie } from "./security";
 import { sentinelBackendUrl } from "./backend";
 
 export { CSRF_COOKIE, SESSION_COOKIE, hasValidCsrf, isSameOrigin, readCookie } from "./security";
 export const SESSION_TTL_SECONDS = 600;
 
-export function sessionCookieOptions() {
+export function shouldUseSecureCookies(request?: Request): boolean {
+  if (process.env.NODE_ENV !== "production") return false;
+  if (allowLocalHttpDev() && request) {
+    const forwardedHost = request.headers.get("x-forwarded-host")?.split(",")[0].trim();
+    const host = forwardedHost || request.headers.get("host") || new URL(request.url).host;
+    const forwardedProto = request.headers.get("x-forwarded-proto")?.split(",")[0].trim();
+    const protocol = forwardedProto ? `${forwardedProto}:` : new URL(request.url).protocol;
+    if (protocol === "http:" && isLoopbackHost(host)) return false;
+  }
+  return true;
+}
+
+export function sessionCookieOptions(request?: Request) {
   return {
     httpOnly: true,
-    secure: process.env.NODE_ENV === "production",
+    secure: shouldUseSecureCookies(request),
     sameSite: "lax" as const,
     path: "/",
     maxAge: SESSION_TTL_SECONDS,
   };
 }
 
-export function csrfCookieOptions() {
+export function csrfCookieOptions(request?: Request) {
   return {
     httpOnly: false,
-    secure: process.env.NODE_ENV === "production",
+    secure: shouldUseSecureCookies(request),
     sameSite: "lax" as const,
     path: "/",
     maxAge: SESSION_TTL_SECONDS,
@@ -64,8 +76,8 @@ export async function validateSession(request: Request): Promise<
   }
 }
 
-export function clearSessionCookies(response: NextResponse): NextResponse {
-  response.cookies.set(SESSION_COOKIE, "", { ...sessionCookieOptions(), maxAge: 0 });
-  response.cookies.set(CSRF_COOKIE, "", { ...csrfCookieOptions(), maxAge: 0 });
+export function clearSessionCookies(response: NextResponse, request?: Request): NextResponse {
+  response.cookies.set(SESSION_COOKIE, "", { ...sessionCookieOptions(request), maxAge: 0 });
+  response.cookies.set(CSRF_COOKIE, "", { ...csrfCookieOptions(request), maxAge: 0 });
   return noStore(response);
 }

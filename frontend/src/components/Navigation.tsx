@@ -24,6 +24,8 @@ export function Navigation({ isSuperuser = false }: { isSuperuser?: boolean }) {
   const router = useRouter();
   const [menuOpen, setMenuOpen] = useState(false);
   const [backendOk, setBackendOk] = useState<boolean | null>(null);
+  const [loggingOut, setLoggingOut] = useState(false);
+  const [logoutError, setLogoutError] = useState<string | null>(null);
 
   const items = isSuperuser
     ? [...NAV_ITEMS, { label: "Gamma", href: "/security/gamma", Icon: UserCheck }]
@@ -45,13 +47,35 @@ export function Navigation({ isSuperuser = false }: { isSuperuser?: boolean }) {
   }, []);
 
   const handleLogout = async () => {
-    await fetch("/api/auth/logout", {
-      method: "POST",
-      headers: { "x-csrf-token": csrfTokenFromCookie() },
-      cache: "no-store",
-    });
-    router.replace("/login");
-    router.refresh();
+    if (loggingOut) return;
+    setLoggingOut(true);
+    setLogoutError(null);
+    try {
+      const csrfToken = csrfTokenFromCookie();
+      if (!csrfToken) {
+        throw new Error("No se encontró el token CSRF de la sesión; recarga la página e inténtalo de nuevo.");
+      }
+      const response = await fetch("/api/auth/logout", {
+        method: "POST",
+        headers: { "x-csrf-token": csrfToken },
+        cache: "no-store",
+      });
+      if (!response.ok) {
+        const body: unknown = await response.json().catch(() => null);
+        const message = typeof body === "object" && body !== null && "error" in body && typeof body.error === "string"
+          ? body.error
+          : `HTTP ${response.status}`;
+        throw new Error(message);
+      }
+      router.replace("/login");
+      router.refresh();
+    } catch (cause) {
+      setLogoutError(cause instanceof Error
+        ? `No se pudo cerrar la sesión: ${cause.message}. La sesión sigue activa.`
+        : "No se pudo cerrar la sesión. La sesión sigue activa.");
+    } finally {
+      setLoggingOut(false);
+    }
   };
 
   const isActive = (href: string) =>
@@ -101,9 +125,10 @@ export function Navigation({ isSuperuser = false }: { isSuperuser?: boolean }) {
           <button
             type="button"
             onClick={() => void handleLogout()}
-            className="flex items-center gap-1.5 rounded-lg border border-white/15 px-3 py-1.5 text-sm text-slate-300 transition-colors hover:bg-white/5"
+            disabled={loggingOut}
+            className="flex items-center gap-1.5 rounded-lg border border-white/15 px-3 py-1.5 text-sm text-slate-300 transition-colors hover:bg-white/5 disabled:cursor-wait disabled:opacity-60"
           >
-            <LogOut className="h-4 w-4" /> Salir
+            <LogOut className="h-4 w-4" /> {loggingOut ? "Saliendo…" : "Salir"}
           </button>
         </div>
 
@@ -137,12 +162,18 @@ export function Navigation({ isSuperuser = false }: { isSuperuser?: boolean }) {
             <button
               type="button"
               onClick={() => void handleLogout()}
-              className="mt-2 flex items-center gap-3 rounded-lg border border-white/15 px-4 py-3 text-left text-slate-300"
+              disabled={loggingOut}
+              className="mt-2 flex items-center gap-3 rounded-lg border border-white/15 px-4 py-3 text-left text-slate-300 disabled:cursor-wait disabled:opacity-60"
             >
-              <LogOut className="h-5 w-5" /> Cerrar sesión
+              <LogOut className="h-5 w-5" /> {loggingOut ? "Cerrando sesión…" : "Cerrar sesión"}
             </button>
           </div>
         </div>
+      )}
+      {logoutError && (
+        <p role="alert" className="mx-auto max-w-7xl px-6 pb-3 text-sm text-rose-300">
+          {logoutError}
+        </p>
       )}
     </nav>
   );
