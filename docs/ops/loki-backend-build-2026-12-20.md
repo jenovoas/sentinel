@@ -15,10 +15,10 @@ La imagen final `python:3.11-slim` copia `target/release/libme60os_core.so` de l
 
 ## Verificación
 
-- Clon limpio sin `backend/app/me60os_core.so` ni artefactos locales.
-- `docker build --pull -t sentinel-backend-native-build:verify -f backend/Dockerfile .` terminó correctamente.
-- La imagen contiene `quantum/me60os_core.so` y el módulo se importa correctamente con Python.
-- No se recrearon ni reiniciaron contenedores del proyecto `sentinel-dev`.
+- Clon limpio en `/tmp/opencode/sentinel-clean-pin136` desde la rama `aegis/pin-136-sentinel-native-build`, commit `f70d1f17a8044bbcd24cca66a3d0a58e3f43035c`, sin `backend/app/me60os_core.so` y con `git status` vacío.
+- `docker build --pull -t sentinel-backend-native-build:verify -f backend/Dockerfile .` terminó con éxito (`BUILD_RC=0`): etapa Rust `Finished release profile [optimized] target(s) in 1m 53s`, imagen final `sha256:92bf7926cdbc0fccf168189a27f553a618b1fbfae949d7507397231e56b5384e` (392 MB).
+- La imagen contiene `/app/quantum/me60os_core.so` (1 105 720 bytes) y `import quantum.me60os_core` devuelve `import_ok /app/quantum/me60os_core.so`.
+- No se recrearon ni reiniciaron contenedores del proyecto `sentinel-dev`; la imagen de verificación se eliminó tras comprobar la importación.
 
 ## Riesgos
 
