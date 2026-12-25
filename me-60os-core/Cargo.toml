@@ -64,7 +64,7 @@ extension-module = ["dep:pyo3"]
 
 [build-dependencies]
 proc-macro2 = { version = "1", features = ["span-locations"] }
-syn = { version = "2", features = ["full", "visit"] }
+syn = { version = "3", features = ["full", "visit"] }
 toml = "0.8"
 
 [lints.clippy]
