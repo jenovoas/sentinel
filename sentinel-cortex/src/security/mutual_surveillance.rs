@@ -2,7 +2,7 @@
 // Licencia: Apache 2.0 + Cláusula No Comercial (ver LICENSE).
 // Colaboración abierta con atribución. Uso comercial PROHIBIDO sin autorización.
 // src/security/mutual_surveillance.rs
-//! # 🛡️ Mutual Surveillance Mechanism for Dual-Guardian Architecture (Claim 3 - Patent Pending)
+//! # 🛡️ Mutual Surveillance Mechanism for Dual-Guardian Architecture
 //!
 //! Implementa la "Resiliencia Cognitiva Soberana" donde:
 //! - Guardian-Beta (Cortex en User-Space) vigila la actividad del Ring Buffer y la salud de Guardian-Alpha (eBPF en Kernel-Space).

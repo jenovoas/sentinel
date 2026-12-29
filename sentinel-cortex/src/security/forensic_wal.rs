@@ -2,7 +2,7 @@
 // Licencia: Apache 2.0 + Cláusula No Comercial (ver LICENSE).
 // Colaboración abierta con atribución. Uso comercial PROHIBIDO sin autorización.
 // src/security/forensic_wal.rs
-//! # 🛡️ Forensic-Grade Write-Ahead Log (WAL) con Anti-Replay (Claim 4 - Patent Pending)
+//! # 🛡️ Forensic-Grade Write-Ahead Log (WAL) con Anti-Replay
 //!
 //! Garantiza integridad inmutable de auditoría forense mediante:
 //! 1. Firma legacy versión 0 y HMAC-SHA3-256 en registros nuevos versión 2.
