@@ -1,5 +1,5 @@
 """
-Telemetry Sanitizer for LLM Consumption (Claim 1 - Patent Pending)
+Telemetry Sanitizer for LLM Consumption
 
 Prevents adversarial attacks against AI/LLM-based monitoring systems (AIOpsDoom)
 by validating and sanitizing telemetry data before it reaches AI models.

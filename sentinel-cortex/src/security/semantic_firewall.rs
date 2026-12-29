@@ -2,7 +2,7 @@
 // Licencia: Apache 2.0 + Cláusula No Comercial (ver LICENSE).
 // Colaboración abierta con atribución. Uso comercial PROHIBIDO sin autorización.
 // src/security/semantic_firewall.rs
-//! # 🛡️ AIOpsShield Semantic Firewall (Claim 2 - Patent Pending)
+//! # 🛡️ AIOpsShield Semantic Firewall
 //!
 //! Detecta inyecciones cognitivas y de prompt en telemetría operativa (AIOpsDoom).
 //!
