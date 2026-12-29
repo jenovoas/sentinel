@@ -1,6 +1,6 @@
 # 🧠 Sentinel Cortex — Decision Engine (Rust/Axum)
 
-**Patent Claim 2**: Multi-factor cognitive threat assessment system.
+Multi-factor cognitive threat assessment system.
 
 > 2026-12-18: este README fue reescrito. La versión anterior describía la era
 > Python del cortex con playbooks en n8n — arquitectura obsoleta. El cortex
